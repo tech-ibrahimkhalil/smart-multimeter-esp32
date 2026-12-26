@@ -64,7 +64,7 @@ jobs:
         run: |
           cp android/app/src/main/assets/index.html index.html
           python3 - <<'PY'
-          import datetime, hashlib, json, os, pathlib, re, subprocess
+          import datetime, hashlib, json, os, pathlib, re, shutil, subprocess
 
           gradle_text = pathlib.Path("android/app/build.gradle.kts").read_text(encoding="utf-8")
           vc_match = re.search(r"versionCode\s*=\s*(\d+)", gradle_text)
@@ -74,6 +74,9 @@ jobs:
 
           version_code = int(vc_match.group(1))
           version_name = vn_match.group(1)
+          tag_name = f"v{version_name}"
+          versioned_apk = f"ESP32-Multimeter-{tag_name}.apk"
+          shutil.copy2("ESP32-Multimeter.apk", versioned_apk)
 
           def sha256_file(path: str) -> str:
               h = hashlib.sha256()
@@ -85,7 +88,7 @@ jobs:
           apk_sha = sha256_file("ESP32-Multimeter.apk")
           ui_sha = sha256_file("index.html")
           repo = os.environ["REPO"]
-          base = f"https://github.com/{repo}/releases/download/latest"
+          base = f"https://github.com/{repo}/releases/download/{tag_name}"
           short_sha = os.environ.get("COMMIT_SHA", "")[:7]
           try:
               commit_msg = subprocess.check_output(
@@ -93,9 +96,10 @@ jobs:
               ).strip()
           except Exception:
               commit_msg = ""
-          notes = commit_msg or f"ESP32 Smart Multimeter v{version_name}"
+          notes = commit_msg or f"ESP32 Smart Multimeter {tag_name}"
 
           manifest = {
+              "tag": tag_name,
               "versionCode": version_code,
               "versionName": version_name,
               "apkUrl": f"{base}/ESP32-Multimeter.apk",
@@ -123,24 +127,37 @@ jobs:
             version.json
           retention-days: 30
 
-      - name: Publish Direct APK, UI & version.json to Latest Release
+      - name: Publish Versioned Release (v${{ env.VERSION_NAME }})
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: ESP32 Smart Multimeter v${{ env.VERSION_NAME }} (Latest APK)
+          tag_name: v${{ env.VERSION_NAME }}
+          name: ESP32 Smart Multimeter v${{ env.VERSION_NAME }}
+          make_latest: true
+          generate_release_notes: true
           body: |
             Direct 1-click APK download for **ESP32 Smart Multimeter v${{ env.VERSION_NAME }}** (build `${{ env.VERSION_CODE }}`, signing: `${{ env.SIGNING_MODE }}`).
 
-            ### Hybrid Auto-Update Enabled (v2.1+)
-            - **Silent Dashboard UI Sync:** When connected to normal internet, the app checks `version.json` and silently downloads updated `index.html` UI with SHA-256 verification.
-            - **1-Tap Native APK Update:** When `versionCode` increases, the app prompts **Update Now**, downloads `ESP32-Multimeter.apk`, verifies SHA-256, and opens Android's installer.
-            - **Manual Check:** Tap the sync icon in the top bar anytime.
+            ### Highlights
+            - **Hybrid Auto-Updater:** Silent `index.html` UI sync + 1-tap APK update via GitHub Releases (`version.json`).
+            - **DC mA Shunt Meter (`D32`):** Low-side resistor shunt with `100Ω` / `10Ω` / `1Ω` presets and thermal overload alert.
+            - **In-App `Guide` Button:** Interactive mode-aware SVG wiring schematics (`EN / BN`).
+            - **Full-Screen Immersive Android Mode:** Edge-to-edge notch-safe layout with top-bar toggle.
+          files: |
+            ESP32-Multimeter-v${{ env.VERSION_NAME }}.apk
+            ESP32-Multimeter.apk
+            index.html
+            version.json
 
-            ### Previous v2.0 Features
-            - **Capacitance Meter (`CAP µF`):** Auto-ranging RC charge-time measurement (`~10 nF – 2500 µF`).
-            - **One-Tap Auto-Calibration**, **Voice Readout (`VOICE`)**, **Data Logger + CSV Export**, **EN / BN** & **Dark / Light Theme**.
+      - name: Sync Legacy latest Mirror (for v2.1 auto-updater)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest Channel Mirror (points to v${{ env.VERSION_NAME }})
+          body: |
+            Compatibility mirror for older app builds (v2.1).
+            Please download the permanent versioned release **[v${{ env.VERSION_NAME }}](https://github.com/${{ github.repository }}/releases/tag/v${{ env.VERSION_NAME }})**.
+          make_latest: false
           files: |
             ESP32-Multimeter.apk
             index.html
             version.json
-          make_latest: true
