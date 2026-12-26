@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.Uri
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
 import android.os.Bundle
@@ -20,6 +21,8 @@ import android.view.WindowManager
 import java.util.Locale
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -38,8 +41,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var webView: WebView
     private lateinit var tvWifiStatus: TextView
     private lateinit var btnConnectWifi: Button
+    private lateinit var btnCheckUpdate: ImageButton
     private lateinit var btnWifiConfig: ImageButton
     private lateinit var connectivityManager: ConnectivityManager
+    private lateinit var updateManager: UpdateManager
 
     private var wifiCallback: ConnectivityManager.NetworkCallback? = null
     private var isWifiBound = false
@@ -62,10 +67,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         setContentView(R.layout.activity_main)
 
         connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        updateManager = UpdateManager(this)
         tts = TextToSpeech(this, this)
         webView = findViewById(R.id.webView)
         tvWifiStatus = findViewById(R.id.tvWifiStatus)
         btnConnectWifi = findViewById(R.id.btnConnectWifi)
+        btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
         btnWifiConfig = findViewById(R.id.btnWifiConfig)
 
         val settings = webView.settings
@@ -78,9 +85,25 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         settings.cacheMode = WebSettings.LOAD_NO_CACHE
 
         webView.webChromeClient = WebChromeClient()
-        webView.webViewClient = WebViewClient()
+        webView.webViewClient = object : WebViewClient() {
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                val failedUrl = request?.url?.toString() ?: ""
+                if (request?.isForMainFrame == true &&
+                    failedUrl.startsWith("file://") &&
+                    !failedUrl.startsWith("file:///android_asset/")
+                ) {
+                    updateManager.clearUiCache()
+                    view?.loadUrl("file:///android_asset/index.html")
+                }
+            }
+        }
         webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
-        webView.loadUrl("file:///android_asset/index.html")
+        loadDashboardUi()
 
         btnConnectWifi.setOnClickListener {
             if (isWifiBound) {
@@ -90,11 +113,45 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
 
+        btnCheckUpdate.setOnClickListener {
+            triggerUpdateCheck(manual = true)
+        }
+
         btnWifiConfig.setOnClickListener {
             showWifiConfigDialog()
         }
 
         updateStatusUi(false, "Disconnected — Tap Connect Wi-Fi")
+        triggerUpdateCheck(manual = false)
+    }
+
+    private fun loadDashboardUi() {
+        val cachedFile = updateManager.getActiveUiFile()
+        if (cachedFile != null) {
+            webView.loadUrl(Uri.fromFile(cachedFile).toString())
+        } else {
+            webView.loadUrl("file:///android_asset/index.html")
+        }
+    }
+
+    private fun triggerUpdateCheck(manual: Boolean) {
+        updateManager.checkForUpdates(
+            manual = manual,
+            isEsp32Bound = isWifiBound,
+            connectivityManager = connectivityManager
+        ) {
+            if (!isWifiBound) {
+                loadDashboardUi()
+                Toast.makeText(this, "Dashboard UI updated automatically!", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Dashboard UI updated — will apply on next open.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateManager.resumePendingInstallIfAllowed()
     }
 
     private fun updateStatusUi(connected: Boolean, message: String) {
@@ -218,11 +275,35 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             setText(getApiBase())
         }
 
+        val uiSourceLabel = if (updateManager.isUsingSyncedUi()) "Auto-Synced" else "Bundled"
+        val tvVersionInfo = TextView(this).apply {
+            text = "App v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE}) • UI: $uiSourceLabel"
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.dmm_muted))
+            setPadding(0, pad / 2, 0, pad / 4)
+        }
+
         container.addView(etSsid)
         container.addView(etPass)
         container.addView(etBase)
+        container.addView(tvVersionInfo)
 
-        AlertDialog.Builder(this)
+        val dialogRef = arrayOfNulls<AlertDialog>(1)
+        if (updateManager.isUsingSyncedUi()) {
+            val btnResetUi = Button(this).apply {
+                text = "Reset Synced UI"
+                isAllCaps = false
+                setOnClickListener {
+                    updateManager.clearUiCache()
+                    loadDashboardUi()
+                    Toast.makeText(this@MainActivity, "Reverted to bundled UI.", Toast.LENGTH_SHORT).show()
+                    dialogRef[0]?.dismiss()
+                }
+            }
+            container.addView(btnResetUi)
+        }
+
+        val dialog = AlertDialog.Builder(this)
             .setTitle("ESP32 Wi-Fi Settings")
             .setView(container)
             .setNegativeButton("Cancel", null)
@@ -236,10 +317,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     .putString("pass", etPass.text.toString().trim().ifEmpty { "12345678" })
                     .putString("api_base", cleanBase)
                     .apply()
-                webView.loadUrl("file:///android_asset/index.html")
+                loadDashboardUi()
                 Toast.makeText(this, "Saved! Tap Connect Wi-Fi.", Toast.LENGTH_SHORT).show()
             }
-            .show()
+            .create()
+        dialogRef[0] = dialog
+        dialog.show()
     }
 
     private fun triggerVibration(ms: Long) {
@@ -309,9 +392,20 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         fun shareCsv(filename: String, content: String) {
             runOnUiThread { shareCsvContent(filename, content) }
         }
+
+        @JavascriptInterface
+        fun checkForUpdates() {
+            runOnUiThread { triggerUpdateCheck(manual = true) }
+        }
+
+        @JavascriptInterface
+        fun getAppVersion(): String {
+            return BuildConfig.VERSION_NAME
+        }
     }
 
     override fun onDestroy() {
+        updateManager.shutdown()
         disconnectFromEsp32Wifi(silent = true)
         tts?.stop()
         tts?.shutdown()
