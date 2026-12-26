@@ -20,6 +20,9 @@ You only need the parts you already have:
     - **`R_prot = 1 kΩ`** (series protection to GPIO 35)
   - *Only have one `10 kΩ` resistor for resistance?* Skip `R_high`, connect `10 kΩ` to `GPIO 26`, and in the phone Settings set **`R_low = 10000`** and **`R_high = 0`**.
 - **1 × Buzzer** (active buzzer works out of the box; passive piezo buzzer works too — toggle *Passive piezo buzzer* in Settings)
+- **DC Current Shunt (optional, for `DC mA` mode on `GPIO 32`):**
+  - **`R_shunt` (1/4 W):** `10 Ω` *(default, 10–120 mA)*, `100 Ω` *(1–30 mA)*, or `1 Ω` *(100–500 mA, 1/2 W recommended)*
+  - **`R_prot_I = 10 kΩ`** (series protection from `I+` node to `GPIO 32`)
 - **Breadboard + jumper wires** (use 2 long wires as your Red and Black probes)
 
 ---
@@ -29,7 +32,8 @@ You only need the parts you already have:
 | ESP32 DevKit V1 Pin | Function | Connected To |
 | :--- | :--- | :--- |
 | **`GPIO 34`** *(ADC1_CH6)* | DC Voltage Sense | Midpoint between `R1` and `R2` |
-| **`GPIO 35`** *(ADC1_CH7)* | Ω / Cont / Diode Sense | `Ω+` probe node via **`1 kΩ` (`R_prot`)** |
+| **`GPIO 35`** *(ADC1_CH7)* | Ω / Cont / Diode / Cap Sense | `Ω+` probe node via **`1 kΩ` (`R_prot`)** |
+| **`GPIO 32`** *(ADC1_CH4)* | DC Current (`mA`) Sense | `I+` shunt node via **`10 kΩ` (`R_prot_I`)** |
 | **`GPIO 26`** | Low-Range Excitation | `Ω+` probe node via **`1 kΩ` (`R_low`)** |
 | **`GPIO 27`** | High-Range Excitation *(optional)* | `Ω+` probe node via **`100 kΩ` (`R_high`)** |
 | **`GPIO 25`** | Continuity Buzzer | Buzzer **`(+)`** leg |
@@ -59,7 +63,25 @@ You only need the parts you already have:
 ```
 *(In single-resistor mode, leave GPIO 27 unconnected and put a `10 kΩ` resistor on GPIO 26.)*
 
-### 3. Buzzer & Common Ground (`COM`)
+### 3. DC Current Shunt Probe (`I+` — Low-Side SERIES Only!)
+```text
+ Battery (+) ----> [ LOAD / LED ] ----> [I+ Probe] ----+----[ R_shunt: 10 Ω ]---- GND (COM -> Battery -)
+                                                       |
+                                                [ R_prot_I: 10 kΩ ]
+                                                       |
+                                                    GPIO 32
+```
+
+| Shunt Resistor (`R_shunt`) | Usable DC Range | Safe Thermal Max (1/4 W) | Best For |
+| :--- | :--- | :--- | :--- |
+| **`100 Ω`** | `1 – 30 mA` | `~30.5 mA` *(ADC limited)* | LEDs, small sensors, IC bias |
+| **`10 Ω`** *(default)* | `10 – 120 mA` | `~158 mA` | ESP/Arduino, relays, small loads |
+| **`1 Ω`** *(1/2 W rec.)* | `100 – 500 mA` | `~500 mA` *(1/4 W)* | Motors, fans, USB chargers |
+
+> [!CAUTION]
+> **NEVER connect `I+` and `COM` directly across a battery's `+` and `-` terminals!** Always break the circuit on the **GND (low) side** and put the shunt **in series** with the load.
+
+### 4. Buzzer & Common Ground (`COM`)
 ```text
  GPIO 25 ----(+) [ Buzzer ] (-)---- GND
 
