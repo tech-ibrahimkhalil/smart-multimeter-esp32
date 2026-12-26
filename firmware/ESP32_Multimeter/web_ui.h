@@ -6,7 +6,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>ESP32 Smart Multimeter</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
@@ -87,6 +87,37 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     border-radius: 8px; padding: 4px 7px; font-size: 12px; cursor: pointer; line-height: 1.2;
   }
   .icon-btn:active { transform: scale(0.95); }
+  .guide-btn {
+    background: rgba(2,132,199,0.28); border-color: #38bdf8; color: #e0f2fe;
+    font-size: 10.5px; font-weight: 800; padding: 4px 7px; white-space: nowrap;
+  }
+
+  /* Responsive Full-Screen Phone Mode */
+  @media (max-width: 540px) {
+    html, body {
+      padding: 0;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      align-items: stretch;
+    }
+    .meter {
+      max-width: 100%;
+      min-height: 100dvh;
+      border-radius: 0;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      box-shadow: none;
+    }
+    .face {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border-radius: 18px;
+      padding: 9px 10px 10px;
+    }
+  }
 
   /* LCD Screen */
   .lcd {
@@ -125,6 +156,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
   .ratings-strip .ro { color: #7dd3fc; }
   .ratings-strip .rc { color: #fdba74; }
   .ratings-strip .rp { color: #5eead4; }
+  .ratings-strip .rm { color: #fda4af; }
 
   /* Quick Action Buttons (5 buttons) */
   .actions { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 8px 0 6px; }
@@ -211,50 +243,86 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
   .dial-lbl.grp-cnt { color: #fdba74; border-color: rgba(249,115,22,0.45); }
   .dial-lbl.grp-ohm { color: #bae6fd; border-color: rgba(56,189,248,0.38); }
   .dial-lbl.grp-cap { color: #5eead4; border-color: rgba(45,212,191,0.45); }
+  .dial-lbl.grp-ma  { color: #fda4af; border-color: rgba(251,113,133,0.52); }
   .dial-lbl.active {
     background: var(--gold); border-color: #fef08a; color: #111827;
     box-shadow: 0 0 12px rgba(245,158,11,0.65);
   }
-  /* 11 positions spaced every 32.73 deg starting at -90 deg (top) */
-  .pos-0  { left: 50.0%; top: 8.5%;  }  /* OFF     -90.0 deg */
-  .pos-1  { left: 69.5%; top: 15.5%; }  /* 2V      -57.3 deg */
-  .pos-2  { left: 82.8%; top: 32.8%; }  /* 18V     -24.5 deg */
-  .pos-3  { left: 85.8%; top: 55.8%; }  /* AUTO V   +8.2 deg */
-  .pos-4  { left: 77.2%; top: 76.9%; }  /* DIODE   +40.9 deg */
-  .pos-5  { left: 60.2%; top: 89.6%; }  /* CONT    +73.6 deg */
-  .pos-6  { left: 39.8%; top: 89.6%; }  /* 200Ω   +106.4 deg */
-  .pos-7  { left: 22.8%; top: 76.9%; }  /* 2k     +139.1 deg */
-  .pos-8  { left: 14.2%; top: 55.8%; }  /* 200k   +171.8 deg */
-  .pos-9  { left: 17.2%; top: 32.8%; }  /* 1M     +204.5 deg */
-  .pos-10 { left: 30.5%; top: 15.5%; }  /* CAP    +237.3 deg */
+  /* 12 clock-face positions spaced every 30 deg starting at -90 deg (top) */
+  .pos-0  { left: 50.0%; top: 8.5%;  }  /* OFF     -90 deg */
+  .pos-1  { left: 69.5%; top: 14.1%; }  /* 2V      -60 deg */
+  .pos-2  { left: 83.8%; top: 29.3%; }  /* 18V     -30 deg */
+  .pos-3  { left: 89.0%; top: 50.0%; }  /* AUTO V    0 deg */
+  .pos-4  { left: 83.8%; top: 70.7%; }  /* DIODE   +30 deg */
+  .pos-5  { left: 69.5%; top: 85.9%; }  /* CONT    +60 deg */
+  .pos-6  { left: 50.0%; top: 91.5%; }  /* 200Ω    +90 deg */
+  .pos-7  { left: 30.5%; top: 85.9%; }  /* 2k     +120 deg */
+  .pos-8  { left: 16.2%; top: 70.7%; }  /* 200k   +150 deg */
+  .pos-9  { left: 11.0%; top: 50.0%; }  /* 1M     +180 deg */
+  .pos-10 { left: 16.2%; top: 29.3%; }  /* CAP    +210 deg */
+  .pos-11 { left: 30.5%; top: 14.1%; }  /* DC mA  +240 deg */
 
-  /* Quick Category Pills (6 pills) */
-  .pills { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-bottom: 9px; }
+  /* Quick Category Pills (7 pills) */
+  .pills { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-bottom: 8px; }
   .pill {
     border: 1px solid #334155; background: #0f172a; color: #94a3b8;
-    font-size: 9.5px; font-weight: 800; padding: 5.5px 1px; border-radius: 7px; cursor: pointer; text-align: center;
+    font-size: 9px; font-weight: 800; padding: 5.5px 1px; border-radius: 7px; cursor: pointer; text-align: center;
   }
   .pill.active { background: #1d4ed8; border-color: #60a5fa; color: #ffffff; }
 
-  /* Probe Jack Indicators */
+  /* Probe Jack Indicators (4 jacks) */
   .jacks {
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
-    border-top: 1px solid #334155; padding-top: 9px; text-align: center;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+    border-top: 1px solid #334155; padding-top: 8px; text-align: center;
   }
-  .jack { display: flex; flex-direction: column; align-items: center; gap: 2.5px; }
-  .jack-lbl { font-size: 9.5px; font-weight: 800; letter-spacing: 0.3px; color: #cbd5e1; }
+  .jack { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .jack-lbl { font-size: 8.8px; font-weight: 800; letter-spacing: 0.2px; color: #cbd5e1; white-space: nowrap; }
   .jack-lbl.v-lbl { color: #fca5a5; }
   .jack-lbl.o-lbl { color: #fde68a; }
-  .jack-rate { font-size: 8.8px; font-weight: 700; color: #94a3b8; line-height: 1.2; }
+  .jack-lbl.m-lbl { color: #fda4af; }
+  .jack-rate { font-size: 7.8px; font-weight: 700; color: #94a3b8; line-height: 1.15; }
   .socket {
-    width: 34px; height: 34px; border-radius: 50%; background: #020617;
+    width: 30px; height: 30px; border-radius: 50%; background: #020617;
     border: 4px solid #475569; box-shadow: inset 0 4px 8px rgba(0,0,0,0.85); transition: all 0.2s;
   }
   .jack.lit-com .socket { border-color: #38bdf8; box-shadow: 0 0 12px rgba(56,189,248,0.65), inset 0 4px 8px rgba(0,0,0,0.8); }
   .jack.lit-v .socket { border-color: #ef4444; box-shadow: 0 0 14px rgba(239,68,68,0.85), inset 0 4px 8px rgba(0,0,0,0.8); }
   .jack.lit-ohm .socket { border-color: #f59e0b; box-shadow: 0 0 14px rgba(245,158,11,0.85), inset 0 4px 8px rgba(0,0,0,0.8); }
-  .jack-hint { text-align: center; font-size: 10px; color: #cbd5e1; margin-top: 6px; min-height: 14px; }
-  .safety-bar { margin-top: 5px; text-align: center; font-size: 9.5px; color: #fca5a5; opacity: 0.92; }
+  .jack.lit-ma .socket { border-color: #fb7185; box-shadow: 0 0 14px rgba(251,113,133,0.9), inset 0 4px 8px rgba(0,0,0,0.8); }
+  .jack-hint { text-align: center; font-size: 10px; color: #cbd5e1; margin-top: 6px; min-height: 14px; cursor: pointer; text-decoration: underline dotted rgba(148,163,184,0.45); }
+  .safety-bar { margin-top: 4px; text-align: center; font-size: 9.2px; color: #fca5a5; opacity: 0.92; }
+
+  /* Shunt presets inside Settings */
+  .shunt-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 6px; }
+  .preset-btn {
+    border: 1px solid #fb7185; background: rgba(251,113,133,0.14); color: inherit;
+    border-radius: 7px; font-size: 9.5px; font-weight: 800; padding: 5px 2px; cursor: pointer;
+  }
+  .preset-btn:active { transform: scale(0.96); }
+
+  /* Connection Guide Modal */
+  .guide-tabs {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 10px;
+  }
+  .gtab {
+    border: 1px solid var(--modal-border); background: var(--input-bg); color: inherit;
+    border-radius: 8px; padding: 6px 4px; font-size: 10.5px; font-weight: 800; cursor: pointer;
+  }
+  .gtab.active { background: #0284c7; border-color: #7dd3fc; color: #fff; }
+  .guide-svg-box {
+    background: #0b1220; border: 1px solid #334155; border-radius: 12px;
+    padding: 8px; margin-bottom: 10px; text-align: center;
+  }
+  .guide-svg-box svg { width: 100%; height: auto; display: block; }
+  .guide-steps {
+    margin: 0 0 9px 16px; padding: 0; font-size: 11.5px; line-height: 1.5;
+  }
+  .guide-steps li { margin-bottom: 4px; }
+  .guide-warn {
+    background: rgba(220,38,38,0.16); border: 1px solid rgba(248,113,113,0.65);
+    color: #fecaca; border-radius: 9px; padding: 8px 10px; font-size: 11px; font-weight: 700; line-height: 1.4;
+  }
+  body.light .guide-warn { background: #fee2e2; color: #991b1b; border-color: #f87171; }
 
   /* Settings Modal */
   .modal-bg {
@@ -313,6 +381,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       <div class="status-wrap">
         <span id="connText">Offline</span>
         <span class="dot" id="connDot"></span>
+        <button class="icon-btn guide-btn" id="btnGuide" title="How to Connect">&#128268; Guide</button>
         <button class="icon-btn" id="btnSettings" title="Calibration & Settings">&#9881;</button>
       </div>
     </div>
@@ -321,6 +390,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       <div class="lcd-top">
         <div class="badges">
           <span class="badge" id="bDC">DC</span>
+          <span class="badge" id="bMA">mA</span>
           <span class="badge" id="bCONT">&#8226;)))</span>
           <span class="badge" id="bOHM">&Omega;</span>
           <span class="badge" id="bDIODE">&rarr;|</span>
@@ -342,9 +412,9 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 
     <div class="ratings-strip" id="ratingsStrip">
       <span class="rv">DC: 0&ndash;17.7V</span> &middot;
+      <span class="rm">mA: 0&ndash;158mA</span> &middot;
       <span class="ro">&Omega;: 0&ndash;1M&Omega;</span> &middot;
-      <span class="rc">&le;50&Omega;</span> &middot;
-      <span class="rp">CAP: 10nF&ndash;2mF</span>
+      <span class="rp">CAP</span>
     </div>
 
     <div class="actions">
@@ -393,11 +463,13 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       <button class="dial-lbl grp-ohm pos-8" data-mode="8">200k</button>
       <button class="dial-lbl grp-ohm pos-9" data-mode="9">1M</button>
       <button class="dial-lbl grp-cap pos-10" data-mode="10">CAP &micro;F</button>
+      <button class="dial-lbl grp-ma pos-11" data-mode="11" id="lblMa">DC mA</button>
     </div>
 
     <div class="pills">
       <button class="pill active" data-cat="off" data-mode="0">OFF</button>
       <button class="pill" data-cat="dcv" data-mode="3">DC V</button>
+      <button class="pill" data-cat="ma" data-mode="11">mA</button>
       <button class="pill" data-cat="cont" data-mode="5">CONT</button>
       <button class="pill" data-cat="ohm" data-mode="9">OHM</button>
       <button class="pill" data-cat="diode" data-mode="4">LED</button>
@@ -407,8 +479,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     <div class="jacks">
       <div class="jack" id="jackOhm">
         <div class="socket"></div>
-        <span class="jack-lbl o-lbl">&Omega; / &#8226;))) / CAP</span>
-        <span class="jack-rate" id="jackOhmRate">MAX 3.3V &middot; NO PWR</span>
+        <span class="jack-lbl o-lbl">&Omega;/&#8226;)))/F</span>
+        <span class="jack-rate" id="jackOhmRate">NO PWR</span>
       </div>
       <div class="jack" id="jackCom">
         <div class="socket"></div>
@@ -418,7 +490,12 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       <div class="jack" id="jackV">
         <div class="socket"></div>
         <span class="jack-lbl v-lbl">V&#9107; DC</span>
-        <span class="jack-rate" id="jackVRate">MAX 17.7V DC</span>
+        <span class="jack-rate" id="jackVRate">MAX 17.7V</span>
+      </div>
+      <div class="jack" id="jackMa">
+        <div class="socket"></div>
+        <span class="jack-lbl m-lbl">mA (D32)</span>
+        <span class="jack-rate" id="jackMaRate">158mA&middot;10&Omega;</span>
       </div>
     </div>
     <div class="jack-hint" id="jackHint">Select a range on the dial</div>
@@ -480,6 +557,22 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
         <label for="cfgCthresh">Continuity Beep (&Omega;)</label>
         <input type="number" id="cfgCthresh" step="5" min="1" max="500">
       </div>
+      <div class="field field-full" style="border-top:1px solid var(--modal-border);padding-top:7px;margin-top:2px;">
+        <label style="margin-bottom:4px;">DC mA Shunt Presets (D32 + 10k&Omega; prot, 1/4W):</label>
+        <div class="shunt-presets">
+          <button type="button" class="preset-btn" data-shunt="100">100&Omega; (1-30mA)</button>
+          <button type="button" class="preset-btn" data-shunt="10">10&Omega; (10-120mA)</button>
+          <button type="button" class="preset-btn" data-shunt="1">1&Omega; (100-500mA)</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="cfgRshunt">R_shunt D32 (&Omega;)</label>
+        <input type="number" id="cfgRshunt" step="0.5" min="0.1" max="1000">
+      </div>
+      <div class="field">
+        <label for="cfgIcal">Current Cal Multiplier</label>
+        <input type="number" id="cfgIcal" step="0.001" min="0.5" max="1.5">
+      </div>
       <div class="field field-full">
         <div class="chk-row">
           <input type="checkbox" id="cfgPassive">
@@ -501,25 +594,53 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
   </div>
 </div>
 
+<!-- Interactive Connection Guide Modal -->
+<div class="modal-bg" id="guideModalBg">
+  <div class="modal">
+    <h2>
+      <span id="guideTitle">&#128268; How to Connect Circuit</span>
+      <button class="icon-btn" id="btnCloseGuide">&times;</button>
+    </h2>
+    <div class="guide-tabs" id="guideTabs">
+      <button type="button" class="gtab" data-tab="dcv">DC V</button>
+      <button type="button" class="gtab" data-tab="ma">DC mA</button>
+      <button type="button" class="gtab" data-tab="ohm">&Omega; / CONT</button>
+      <button type="button" class="gtab" data-tab="diode">DIODE / LED</button>
+      <button type="button" class="gtab" data-tab="cap">CAP &micro;F</button>
+      <button type="button" class="gtab" data-tab="pinout">PINOUT</button>
+    </div>
+    <div class="guide-svg-box" id="guideSvg"></div>
+    <ol class="guide-steps" id="guideSteps"></ol>
+    <div class="guide-warn" id="guideWarn"></div>
+  </div>
+</div>
+
 <script>
 (function() {
   const DIAL_ANGLES = {
-    0: -90, 1: -57.3, 2: -24.5, 3: 8.2, 4: 40.9, 5: 73.6,
-    6: 106.4, 7: 139.1, 8: 171.8, 9: 204.5, 10: 237.3
+    0: -90, 1: -60, 2: -30, 3: 0, 4: 30, 5: 60,
+    6: 90, 7: 120, 8: 150, 9: 180, 10: 210, 11: 240
   };
   const MODE_CAT = {
     0: 'off', 1: 'dcv', 2: 'dcv', 3: 'dcv', 4: 'diode',
-    5: 'cont', 6: 'ohm', 7: 'ohm', 8: 'ohm', 9: 'ohm', 10: 'cap'
+    5: 'cont', 6: 'ohm', 7: 'ohm', 8: 'ohm', 9: 'ohm', 10: 'cap', 11: 'ma'
+  };
+  const MODE_TO_TAB = {
+    0: 'pinout', 1: 'dcv', 2: 'dcv', 3: 'dcv', 4: 'diode',
+    5: 'ohm', 6: 'ohm', 7: 'ohm', 8: 'ohm', 9: 'ohm', 10: 'cap', 11: 'ma'
   };
 
   const I18N = {
     en: {
       live: 'Live', offline: 'Offline',
       hold: 'HOLD', zero: 'ZERO', beep: 'BEEP', voice: 'VOICE', graph: 'GRAPH',
-      hintOff: 'Select a range on the dial',
-      hintDcv: m => `Red probe in V (MAX ${m}V DC) + Black in COM`,
-      hintOhm: 'Red probe in \u03A9 (D35) + Black in COM \u2014 NO VOLTAGE!',
-      hintCap: 'Discharge capacitor first! Connect to \u03A9+ & COM',
+      guideBtn: '\uD83D\uDD0C Guide',
+      guideTitle: '\uD83D\uDD0C How to Connect Circuit',
+      hintOff: 'Tap dial or \uD83D\uDD0C Guide for wiring help',
+      hintDcv: m => `V+ (MAX ${m}V DC) + COM (GND) \u2014 Tap for diagram`,
+      hintMa: m => `SERIES Low-Side! I+ (D32, MAX ${m}mA) + COM \u2014 Tap for diagram`,
+      hintOhm: '\u03A9+ (D35) + COM \u2014 NO VOLTAGE! Tap for diagram',
+      hintCap: 'Discharge capacitor first! \u03A9+ & COM \u2014 Tap for diagram',
       safety: '\u26A0 Low-Voltage DC Only \u2014 NEVER connect to AC Mains!',
       langBtn: 'Lang: English',
       darkBtn: 'Theme: Dark',
@@ -527,7 +648,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       cfgTitle: 'Calibration & Hardware',
       autoCalLbl: '\u26A1 One-Tap Voltage Auto-Cal (known DC source on V+)',
       autoCalBtn: 'Auto-Calibrate',
-      ohmRate: 'MAX 3.3V \u00B7 NO PWR',
+      ohmRate: 'NO PWR',
       spokenOl: 'Open circuit',
       spokenShort: 'Short',
       spokenDisch: 'Discharge capacitor'
@@ -535,9 +656,12 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     bn: {
       live: '\u09B2\u09BE\u0987\u09AD', offline: '\u0985\u09AB\u09B2\u09BE\u0987\u09A8',
       hold: '\u09B9\u09CB\u09B2\u09CD\u09A1', zero: '\u099C\u09BF\u09B0\u09CB', beep: '\u09AC\u09BF\u09AA', voice: '\u09AD\u09DF\u09C7\u09B8', graph: '\u0997\u09CD\u09B0\u09BE\u09AB',
-      hintOff: '\u09A1\u09BE\u09DF\u09BE\u09B2 \u09A5\u09C7\u0995\u09C7 \u09B0\u09C7\u099E\u09CD\u099C \u09B8\u09BF\u09B2\u09C7\u0995\u09CD\u099F \u0995\u09B0\u09C1\u09A8',
-      hintDcv: m => `V \u09AA\u09CD\u09B0\u09CB\u09AC (\u09B8\u09B0\u09CD\u09AC\u09CB\u099A\u09CD\u099A ${m}V DC) + COM (\u0995\u09BE\u09B2\u09CB)`,
-      hintOhm: '\u03A9+ (D35) + COM \u2014 \u0995\u09CB\u09A8\u09CB \u09AC\u09CD\u09AF\u09BE\u099F\u09BE\u09B0\u09BF \u09B2\u09BE\u0997\u09BE\u09AC\u09C7\u09A8 \u09A8\u09BE!',
+      guideBtn: '\uD83D\uDD0C \u0997\u09BE\u0987\u09A1',
+      guideTitle: '\uD83D\uDD0C \u09B8\u09BE\u09B0\u09CD\u0995\u09BF\u099F \u0995\u09BE\u09A8\u09C7\u0995\u09B6\u09A8 \u0997\u09BE\u0987\u09A1',
+      hintOff: '\u09A1\u09BE\u09DF\u09BE\u09B2 \u09AC\u09BE \uD83D\uDD0C \u0997\u09BE\u0987\u09A1 \u099F\u09CD\u09AF\u09BE\u09AA \u0995\u09B0\u09C1\u09A8',
+      hintDcv: m => `V+ (\u09B8\u09B0\u09CD\u09AC\u09CB\u099A\u09CD\u099A ${m}V DC) + COM \u2014 \u09A1\u09BE\u09DF\u09BE\u0997\u09CD\u09B0\u09BE\u09AE \u09A6\u09C7\u0996\u09C1\u09A8`,
+      hintMa: m => `\u09B8\u09BF\u09B0\u09BF\u099C\u09C7 \u09B2\u09BE\u0997\u09BE\u09A8! I+ (D32, MAX ${m}mA) + COM`,
+      hintOhm: '\u03A9+ (D35) + COM \u2014 \u0995\u09CB\u09A8\u09CB \u09AD\u09CB\u09B2\u09CD\u099F\u09C7\u099C \u09A8\u09BE!',
       hintCap: '\u0986\u0997\u09C7 \u0995\u09CD\u09AF\u09BE\u09AA\u09BE\u09B8\u09BF\u099F\u09B0 \u09A1\u09BF\u09B8\u099A\u09BE\u09B0\u09CD\u099C \u0995\u09B0\u09C7 \u03A9+ \u0993 COM-\u098F \u09B2\u09BE\u0997\u09BE\u09A8',
       safety: '\u26A0 \u09B6\u09C1\u09A7\u09C1 \u09B2\u09CB-\u09AD\u09CB\u09B2\u09CD\u099F\u09C7\u099C DC \u2014 220V AC-\u09A4\u09C7 \u0995\u0996\u09A8\u09CB \u09B2\u09BE\u0997\u09BE\u09AC\u09C7\u09A8 \u09A8\u09BE!',
       langBtn: '\u09AD\u09BE\u09B7\u09BE: \u09AC\u09BE\u0982\u09B2\u09BE',
@@ -546,10 +670,253 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       cfgTitle: '\u0995\u09CD\u09AF\u09BE\u09B2\u09BF\u09AC\u09CD\u09B0\u09C7\u09B6\u09A8 \u0993 \u09B8\u09C7\u099F\u09BF\u0982\u09B8',
       autoCalLbl: '\u26A1 \u0985\u099F\u09CB-\u0995\u09CD\u09AF\u09BE\u09B2\u09BF\u09AC\u09CD\u09B0\u09C7\u09B6\u09A8 (V+ \u098F \u099C\u09BE\u09A8\u09BE DC \u09AD\u09CB\u09B2\u09CD\u099F\u09C7\u099C \u09A6\u09BF\u09A8)',
       autoCalBtn: '\u0985\u099F\u09CB-\u0995\u09CD\u09AF\u09BE\u09B2',
-      ohmRate: '\u09B8\u09B0\u09CD\u09AC\u09CB\u099A\u09CD\u099A 3.3V \u00B7 NO PWR',
+      ohmRate: 'NO PWR',
       spokenOl: 'Open circuit',
       spokenShort: 'Short',
       spokenDisch: 'Discharge capacitor'
+    }
+  };
+
+  const GUIDE_DATA = {
+    dcv: {
+      svg: `<svg viewBox="0 0 340 148" xmlns="http://www.w3.org/2000/svg">
+        <rect width="340" height="148" rx="8" fill="#0f172a"/>
+        <text x="170" y="17" fill="#fde047" font-size="11" font-weight="800" text-anchor="middle">DC VOLTAGE (PARALLEL CONNECTION)</text>
+        <rect x="20" y="42" width="52" height="72" rx="6" fill="#1e293b" stroke="#f59e0b" stroke-width="2"/>
+        <text x="46" y="70" fill="#fde68a" font-size="10" font-weight="800" text-anchor="middle">DC</text>
+        <text x="46" y="83" fill="#fde68a" font-size="9" font-weight="700" text-anchor="middle">BATTERY</text>
+        <text x="46" y="56" fill="#f87171" font-size="12" font-weight="900" text-anchor="middle">+</text>
+        <text x="46" y="106" fill="#38bdf8" font-size="14" font-weight="900" text-anchor="middle">&#8722;</text>
+        <path d="M72 54 H136" stroke="#ef4444" stroke-width="3" fill="none"/>
+        <text x="104" y="47" fill="#fca5a5" font-size="9" font-weight="800" text-anchor="middle">V+ RED</text>
+        <rect x="136" y="44" width="56" height="20" rx="4" fill="#92400e" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="164" y="58" fill="#fff" font-size="9" font-weight="800" text-anchor="middle">R1: 47k&#937;</text>
+        <path d="M192 54 H228" stroke="#fbbf24" stroke-width="2.5" fill="none"/>
+        <circle cx="228" cy="54" r="4" fill="#fde047"/>
+        <path d="M228 54 H262" stroke="#fde047" stroke-width="2.5" fill="none"/>
+        <path d="M228 54 V70" stroke="#fbbf24" stroke-width="2.5" fill="none"/>
+        <rect x="208" y="70" width="40" height="28" rx="4" fill="#1d4ed8" stroke="#93c5fd" stroke-width="1.5"/>
+        <text x="228" y="83" fill="#fff" font-size="8.5" font-weight="800" text-anchor="middle">R2</text>
+        <text x="228" y="93" fill="#dbeafe" font-size="8" font-weight="700" text-anchor="middle">10k&#937;</text>
+        <path d="M228 98 V108 H72" stroke="#38bdf8" stroke-width="3" fill="none"/>
+        <path d="M228 108 H262" stroke="#38bdf8" stroke-width="3" fill="none"/>
+        <text x="148" y="122" fill="#7dd3fc" font-size="9" font-weight="800" text-anchor="middle">COM BLACK (GND)</text>
+        <rect x="262" y="34" width="62" height="90" rx="6" fill="#1e293b" stroke="#64748b" stroke-width="2"/>
+        <text x="293" y="57" fill="#fde047" font-size="10" font-weight="900" text-anchor="middle">D34</text>
+        <text x="293" y="70" fill="#94a3b8" font-size="8" text-anchor="middle">ADC1</text>
+        <text x="293" y="111" fill="#38bdf8" font-size="10" font-weight="900" text-anchor="middle">GND</text>
+        <text x="170" y="140" fill="#94a3b8" font-size="8.5" text-anchor="middle">Default 47k/10k: 0&#8211;17.7 V DC &bull; Use 100k/10k for up to 34.1 V DC</text>
+      </svg>`,
+      en: {
+        steps: [
+          'Connect Red probe (V+) to R1 (47k\u03A9) \u2192 midpoint \u2192 D34.',
+          'Connect R2 (10k\u03A9) from D34 midpoint down to GND.',
+          'Touch Black probe (COM/GND) to Battery (\u2212) and Red (V+) to Battery (+).',
+          'Dial to 2V, 18V, or AUTO V for live DC voltage.'
+        ],
+        warn: '\u26A0 NEVER connect to AC mains (110V/220V) or exceed 17.7V with default 47k/10k divider!'
+      },
+      bn: {
+        steps: [
+          '\u09B2\u09BE\u09B2 \u09AA\u09CD\u09B0\u09CB\u09AC (V+) \u2192 R1 (47k\u03A9) \u2192 \u09AE\u09BE\u099D\u09C7\u09B0 \u09A8\u09CB\u09A1 \u2192 ESP32 D34\u0964',
+          'D34 \u09A5\u09C7\u0995\u09C7 R2 (10k\u03A9) \u09A6\u09BF\u09DF\u09C7 GND-\u09A4\u09C7 \u09B2\u09BE\u0997\u09BE\u09A8\u0964',
+          '\u0995\u09BE\u09B2\u09CB \u09AA\u09CD\u09B0\u09CB\u09AC (COM) \u09AC\u09CD\u09AF\u09BE\u099F\u09BE\u09B0\u09BF\u09B0 (\u2212) \u098F\u09AC\u0982 \u09B2\u09BE\u09B2 (V+) \u09B2\u09BE\u0997\u09BE\u09A8 (+)-\u098F\u0964',
+          '\u09A1\u09BE\u09DF\u09BE\u09B2\u09C7 2V, 18V \u09AC\u09BE AUTO V \u09B8\u09BF\u09B2\u09C7\u0995\u09CD\u099F \u0995\u09B0\u09C1\u09A8\u0964'
+        ],
+        warn: '\u26A0 220V AC \u09B2\u09BE\u0987\u09A8\u09C7 \u0995\u0996\u09A8\u09CB \u09B2\u09BE\u0997\u09BE\u09AC\u09C7\u09A8 \u09A8\u09BE! 47k/10k \u09A6\u09BF\u09DF\u09C7 \u09B8\u09B0\u09CD\u09AC\u09CB\u099A\u09CD\u099A 17.7V DC\u0964'
+      }
+    },
+    ma: {
+      svg: `<svg viewBox="0 0 340 156" xmlns="http://www.w3.org/2000/svg">
+        <rect width="340" height="156" rx="8" fill="#0f172a"/>
+        <text x="170" y="16" fill="#fda4af" font-size="10.5" font-weight="800" text-anchor="middle">DC mA CURRENT (LOW-SIDE SERIES ONLY!)</text>
+        <rect x="14" y="42" width="44" height="72" rx="6" fill="#1e293b" stroke="#f59e0b" stroke-width="2"/>
+        <text x="36" y="75" fill="#fde68a" font-size="9" font-weight="800" text-anchor="middle">BAT</text>
+        <text x="36" y="87" fill="#fde68a" font-size="8" text-anchor="middle">DC</text>
+        <text x="36" y="56" fill="#f87171" font-size="12" font-weight="900" text-anchor="middle">+</text>
+        <text x="36" y="106" fill="#38bdf8" font-size="14" font-weight="900" text-anchor="middle">&#8722;</text>
+        <path d="M58 52 H84" stroke="#ef4444" stroke-width="3" fill="none"/>
+        <rect x="84" y="39" width="58" height="26" rx="5" fill="#065f46" stroke="#34d399" stroke-width="1.8"/>
+        <text x="113" y="55" fill="#ecfdf5" font-size="9" font-weight="800" text-anchor="middle">LOAD / LED</text>
+        <path d="M142 52 H200" stroke="#fb7185" stroke-width="3" fill="none"/>
+        <text x="171" y="45" fill="#fda4af" font-size="8.5" font-weight="800" text-anchor="middle">I+ PROBE</text>
+        <circle cx="200" cy="52" r="4" fill="#fb7185"/>
+        <path d="M200 52 H214" stroke="#fb7185" stroke-width="2.2" fill="none"/>
+        <rect x="214" y="43" width="44" height="18" rx="3" fill="#475569" stroke="#cbd5e1" stroke-width="1.3"/>
+        <text x="236" y="55" fill="#fff" font-size="8" font-weight="800" text-anchor="middle">10k&#937; prot</text>
+        <path d="M258 52 H272" stroke="#fb7185" stroke-width="2.2" fill="none"/>
+        <path d="M200 52 V68" stroke="#fb7185" stroke-width="2.5" fill="none"/>
+        <rect x="176" y="68" width="48" height="30" rx="4" fill="#9f1239" stroke="#fda4af" stroke-width="1.6"/>
+        <text x="200" y="81" fill="#fff" font-size="8.5" font-weight="800" text-anchor="middle">R_shunt</text>
+        <text x="200" y="92" fill="#ffe4e6" font-size="7.5" text-anchor="middle">10&#937;/100&#937;/1&#937;</text>
+        <path d="M200 98 V108 H58" stroke="#38bdf8" stroke-width="3" fill="none"/>
+        <path d="M200 108 H272" stroke="#38bdf8" stroke-width="3" fill="none"/>
+        <text x="130" y="121" fill="#7dd3fc" font-size="8.8" font-weight="800" text-anchor="middle">COM BLACK (GND)</text>
+        <rect x="272" y="34" width="54" height="90" rx="6" fill="#1e293b" stroke="#64748b" stroke-width="2"/>
+        <text x="299" y="56" fill="#fda4af" font-size="10" font-weight="900" text-anchor="middle">D32</text>
+        <text x="299" y="69" fill="#94a3b8" font-size="8" text-anchor="middle">ADC1</text>
+        <text x="299" y="111" fill="#38bdf8" font-size="10" font-weight="900" text-anchor="middle">GND</text>
+        <rect x="30" y="130" width="280" height="20" rx="5" fill="#7f1d1d" stroke="#ef4444" stroke-width="1.2"/>
+        <text x="170" y="143" fill="#fecaca" font-size="8.5" font-weight="800" text-anchor="middle">&#10006; NEVER connect across battery + / &#8722; directly!</text>
+      </svg>`,
+      en: {
+        steps: [
+          'Connect Shunt resistor (10\u03A9 default) between I+ node and GND (COM).',
+          'Add 10k\u03A9 protection resistor from I+ node to ESP32 D32.',
+          'Break the circuit on the GROUND side: Battery+ \u2192 Load \u2192 I+ \u2192 Shunt \u2192 COM \u2192 Battery\u2212.',
+          'Match R_shunt in \u2699 Settings (100\u03A9: 1\u201330mA | 10\u03A9: 10\u2013120mA | 1\u03A9: 100\u2013500mA).'
+        ],
+        warn: '\u26A0 SERIES ONLY on the GND (low) side! Touching directly across a battery burns the shunt resistor!'
+      },
+      bn: {
+        steps: [
+          'I+ \u09A8\u09CB\u09A1 \u0993 GND-\u098F\u09B0 \u09AE\u09BE\u099D\u09C7 Shunt resistor (10\u03A9 default) \u09B2\u09BE\u0997\u09BE\u09A8\u0964',
+          'I+ \u09A5\u09C7\u0995\u09C7 10k\u03A9 \u09AA\u09CD\u09B0\u09CB\u099F\u09C7\u0995\u09B6\u09A8 \u09B0\u09C7\u099C\u09BF\u09B8\u09CD\u099F\u09B0 \u09A6\u09BF\u09DF\u09C7 ESP32 D32-\u09A4\u09C7 \u09B2\u09BE\u0997\u09BE\u09A8\u0964',
+          '\u09B2\u09CB\u09A1\u09C7\u09B0 \u0997\u09CD\u09B0\u09BE\u0989\u09A8\u09CD\u09A1 \u09A6\u09BF\u0995\u09C7 \u09B8\u09BF\u09B0\u09BF\u099C\u09C7 \u09B2\u09BE\u0997\u09BE\u09A8: Bat+ \u2192 Load \u2192 I+ \u2192 Shunt \u2192 COM \u2192 Bat\u2212\u0964',
+          '\u2699 Settings-\u098F Shunt \u09B8\u09C7\u099F \u0995\u09B0\u09C1\u09A8 (100\u03A9: 1\u201330mA | 10\u03A9: 10\u2013120mA | 1\u03A9: 100\u2013500mA)\u0964'
+        ],
+        warn: '\u26A0 \u09B6\u09C1\u09A7\u09C1 \u09B8\u09BF\u09B0\u09BF\u099C\u09C7! \u09AC\u09CD\u09AF\u09BE\u099F\u09BE\u09B0\u09BF\u09B0 + / \u2212 \u098F \u09A1\u09BE\u0987\u09B0\u09C7\u0995\u09CD\u099F \u09B2\u09BE\u0997\u09BE\u09B2\u09C7 \u09B0\u09C7\u099C\u09BF\u09B8\u09CD\u099F\u09B0 \u09AA\u09C1\u09DC\u09C7 \u09AF\u09BE\u09AC\u09C7!'
+      }
+    },
+    ohm: {
+      svg: `<svg viewBox="0 0 340 148" xmlns="http://www.w3.org/2000/svg">
+        <rect width="340" height="148" rx="8" fill="#0f172a"/>
+        <text x="170" y="17" fill="#7dd3fc" font-size="11" font-weight="800" text-anchor="middle">RESISTANCE / CONTINUITY (POWER OFF!)</text>
+        <rect x="18" y="30" width="76" height="92" rx="6" fill="#1e293b" stroke="#64748b" stroke-width="2"/>
+        <text x="56" y="49" fill="#38bdf8" font-size="9.5" font-weight="900" text-anchor="middle">D26 (LO)</text>
+        <text x="56" y="71" fill="#7dd3fc" font-size="9.5" font-weight="900" text-anchor="middle">D27 (HI)</text>
+        <text x="56" y="93" fill="#fde047" font-size="9.5" font-weight="900" text-anchor="middle">D35 (ADC)</text>
+        <text x="56" y="114" fill="#38bdf8" font-size="9.5" font-weight="900" text-anchor="middle">GND</text>
+        <rect x="116" y="38" width="52" height="15" rx="3" fill="#0369a1"/><text x="142" y="49" fill="#fff" font-size="8" font-weight="800" text-anchor="middle">1k&#937; R_low</text>
+        <rect x="116" y="60" width="52" height="15" rx="3" fill="#1d4ed8"/><text x="142" y="71" fill="#fff" font-size="8" font-weight="800" text-anchor="middle">100k&#937; HI</text>
+        <rect x="116" y="82" width="52" height="15" rx="3" fill="#475569"/><text x="142" y="93" fill="#fff" font-size="8" font-weight="800" text-anchor="middle">1k&#937; prot</text>
+        <path d="M94 45 H116 M168 45 H192 V90 M94 67 H116 M168 67 H192 M94 89 H116 M168 89 H192" stroke="#93c5fd" stroke-width="2" fill="none"/>
+        <circle cx="192" cy="67" r="4" fill="#fbbf24"/>
+        <path d="M192 67 H256 V56" stroke="#f59e0b" stroke-width="2.8" fill="none"/>
+        <text x="224" y="49" fill="#fde68a" font-size="8.5" font-weight="800" text-anchor="middle">&#937;+ PROBE</text>
+        <path d="M94 110 H256 V96" stroke="#38bdf8" stroke-width="2.8" fill="none"/>
+        <rect x="234" y="56" width="46" height="40" rx="5" fill="#78350f" stroke="#fbbf24" stroke-width="1.8"/>
+        <text x="257" y="74" fill="#fef3c7" font-size="9" font-weight="800" text-anchor="middle">DUT</text>
+        <text x="257" y="86" fill="#fde68a" font-size="8" text-anchor="middle">Rx / Wire</text>
+        <text x="170" y="138" fill="#94a3b8" font-size="8.5" text-anchor="middle">Short probes &amp; tap ZERO to subtract jumper-wire resistance</text>
+      </svg>`,
+      en: {
+        steps: [
+          'Join D26 (1k\u03A9), D27 (100k\u03A9 opt.), and D35 (1k\u03A9 prot.) into the \u03A9+ probe node.',
+          'Connect Black probe to GND (COM).',
+          'In CONT or OHM mode, short probes together and tap ZERO once.',
+          'Measure only unpowered resistors, wires, fuses, or PCB tracks.'
+        ],
+        warn: '\u26A0 ZERO external voltage on \u03A9+ probe! Connecting a battery can damage ESP32.'
+      },
+      bn: {
+        steps: [
+          'D26 (1k\u03A9), D27 (100k\u03A9) \u0993 D35 (1k\u03A9 prot.) \u098F\u0995\u09B8\u09BE\u09A5\u09C7 \u03A9+ \u09AA\u09CD\u09B0\u09CB\u09AC\u09C7 \u09B2\u09BE\u0997\u09BE\u09A8\u0964',
+          '\u0995\u09BE\u09B2\u09CB \u09AA\u09CD\u09B0\u09CB\u09AC GND (COM)-\u098F \u09B2\u09BE\u0997\u09BE\u09A8\u0964',
+          'CONT \u09AC\u09BE OHM \u09AE\u09CB\u09A1\u09C7 \u09A6\u09C1\u0987 \u09AA\u09CD\u09B0\u09CB\u09AC \u09B6\u09B0\u09CD\u099F \u0995\u09B0\u09C7 ZERO \u099F\u09CD\u09AF\u09BE\u09AA \u0995\u09B0\u09C1\u09A8\u0964',
+          '\u09B6\u09C1\u09A7\u09C1 \u09AC\u09A8\u09CD\u09A7 (unpowered) \u09B0\u09C7\u099C\u09BF\u09B8\u09CD\u099F\u09B0, \u09A4\u09BE\u09B0 \u09AC\u09BE \u09AB\u09BF\u0989\u099C \u09AE\u09BE\u09AA\u09C1\u09A8\u0964'
+        ],
+        warn: '\u26A0 \u03A9+ \u09AA\u09CD\u09B0\u09CB\u09AC\u09C7 \u0995\u09CB\u09A8\u09CB \u09AC\u09CD\u09AF\u09BE\u099F\u09BE\u09B0\u09BF \u09B2\u09BE\u0997\u09BE\u09AC\u09C7\u09A8 \u09A8\u09BE! ESP32 \u09A8\u09B7\u09CD\u099F \u09B9\u09A4\u09C7 \u09AA\u09BE\u09B0\u09C7\u0964'
+      }
+    },
+    diode: {
+      svg: `<svg viewBox="0 0 340 142" xmlns="http://www.w3.org/2000/svg">
+        <rect width="340" height="142" rx="8" fill="#0f172a"/>
+        <text x="170" y="18" fill="#86efac" font-size="11" font-weight="800" text-anchor="middle">DIODE / LED FORWARD VOLTAGE TEST</text>
+        <path d="M56 68 H130" stroke="#f59e0b" stroke-width="3" fill="none"/>
+        <polygon points="130,48 130,88 182,68" fill="#22c55e" stroke="#bbf7d0" stroke-width="2"/>
+        <line x1="184" y1="46" x2="184" y2="90" stroke="#bbf7d0" stroke-width="4"/>
+        <path d="M186 68 H282" stroke="#38bdf8" stroke-width="3" fill="none"/>
+        <text x="90" y="58" fill="#fde68a" font-size="9.5" font-weight="800" text-anchor="middle">&#937;+ ANODE (+)</text>
+        <text x="90" y="84" fill="#94a3b8" font-size="8" text-anchor="middle">Long leg</text>
+        <text x="236" y="58" fill="#7dd3fc" font-size="9.5" font-weight="800" text-anchor="middle">COM CATHODE (&#8722;)</text>
+        <text x="236" y="84" fill="#94a3b8" font-size="8" text-anchor="middle">Flat side / band</text>
+        <text x="170" y="114" fill="#e2e8f0" font-size="9" text-anchor="middle">Si Diode: ~0.65V &bull; Red LED: ~1.8V &bull; Green: ~2.1V &bull; Blue/White: ~2.9V</text>
+        <text x="170" y="130" fill="#94a3b8" font-size="8.5" text-anchor="middle">Test current: ~3 mA (safe for LEDs) &bull; Reverse = OL</text>
+      </svg>`,
+      en: {
+        steps: [
+          'Use the same \u03A9+ (D35/D26) and COM (GND) probes.',
+          'Touch \u03A9+ to LED long leg (Anode) and COM to short/flat leg (Cathode).',
+          'Forward voltage (Vf) shows on LCD (OL means reversed or dead diode).'
+        ],
+        warn: '\u26A0 Test only unpowered diodes and LEDs removed from power.'
+      },
+      bn: {
+        steps: [
+          '\u098F\u0995\u0987 \u03A9+ (D35/D26) \u0993 COM (GND) \u09AA\u09CD\u09B0\u09CB\u09AC \u09AC\u09CD\u09AF\u09AC\u09B9\u09BE\u09B0 \u0995\u09B0\u09C1\u09A8\u0964',
+          'LED-\u098F\u09B0 \u09B2\u09AE\u09CD\u09AC\u09BE \u09AA\u09BE (+) \u098F \u03A9+ \u098F\u09AC\u0982 \u099B\u09CB\u099F \u09AA\u09BE (\u2212) \u098F COM \u09B2\u09BE\u0997\u09BE\u09A8\u0964',
+          'Vf \u09AD\u09CB\u09B2\u09CD\u099F\u09C7\u099C LCD-\u09A4\u09C7 \u09A6\u09C7\u0996\u09BE\u09AC\u09C7 (OL = \u0989\u09B2\u09CD\u099F\u09BE \u09AC\u09BE \u09A8\u09B7\u09CD\u099F)\u0964'
+        ],
+        warn: '\u26A0 \u09B6\u09C1\u09A7\u09C1 \u09AA\u09BE\u0993\u09DF\u09BE\u09B0 \u099B\u09BE\u09DC\u09BE \u09A1\u09BE\u09DF\u09CB\u09A1 \u09AC\u09BE LED \u099F\u09C7\u09B8\u09CD\u099F \u0995\u09B0\u09C1\u09A8\u0964'
+      }
+    },
+    cap: {
+      svg: `<svg viewBox="0 0 340 142" xmlns="http://www.w3.org/2000/svg">
+        <rect width="340" height="142" rx="8" fill="#0f172a"/>
+        <text x="170" y="18" fill="#5eead4" font-size="11" font-weight="800" text-anchor="middle">CAPACITANCE (DISCHARGE FIRST!)</text>
+        <path d="M56 68 H152" stroke="#f59e0b" stroke-width="3" fill="none"/>
+        <line x1="152" y1="42" x2="152" y2="94" stroke="#5eead4" stroke-width="5"/>
+        <path d="M174 42 Q160 68 174 94" stroke="#5eead4" stroke-width="5" fill="none"/>
+        <path d="M168 68 H282" stroke="#38bdf8" stroke-width="3" fill="none"/>
+        <text x="104" y="57" fill="#fde68a" font-size="9.5" font-weight="800" text-anchor="middle">&#937;+ POS (+)</text>
+        <text x="142" y="40" fill="#fde68a" font-size="11" font-weight="900">+</text>
+        <text x="232" y="57" fill="#7dd3fc" font-size="9.5" font-weight="800" text-anchor="middle">COM NEG (&#8722;)</text>
+        <text x="232" y="84" fill="#94a3b8" font-size="8" text-anchor="middle">Stripe side</text>
+        <text x="170" y="114" fill="#e2e8f0" font-size="9" text-anchor="middle">Auto-ranges RC charge time (~10 nF &#8211; 2500 &#181;F) via D26/D27</text>
+        <text x="170" y="130" fill="#fda4af" font-size="8.5" font-weight="700" text-anchor="middle">Short both legs together before touching probes!</text>
+      </svg>`,
+      en: {
+        steps: [
+          'ALWAYS discharge the capacitor legs together before testing.',
+          'Connect \u03A9+ probe to (+) leg and COM (GND) to (\u2212) striped leg.',
+          'Wait ~1 second per reading; DISCH warning means voltage is still trapped.'
+        ],
+        warn: '\u26A0 Charged electrolytic capacitors can spike and damage GPIO 35!'
+      },
+      bn: {
+        steps: [
+          '\u09AE\u09BE\u09AA\u09BE\u09B0 \u0986\u0997\u09C7 \u0985\u09AC\u09B6\u09CD\u09AF\u0987 \u0995\u09CD\u09AF\u09BE\u09AA\u09BE\u09B8\u09BF\u099F\u09B0\u09C7\u09B0 \u09A6\u09C1\u0987 \u09AA\u09BE \u09B6\u09B0\u09CD\u099F \u0995\u09B0\u09C7 \u09A1\u09BF\u09B8\u099A\u09BE\u09B0\u09CD\u099C \u0995\u09B0\u09C1\u09A8\u0964',
+          '\u03A9+ \u09B2\u09BE\u0997\u09BE\u09A8 (+) \u09AA\u09BE\u09DF\u09C7 \u098F\u09AC\u0982 COM \u09B2\u09BE\u0997\u09BE\u09A8 (\u2212) \u09B8\u09CD\u099F\u09CD\u09B0\u09BE\u0987\u09AA \u09AA\u09BE\u09DF\u09C7\u0964',
+          '\u09AA\u09CD\u09B0\u09A4\u09BF \u09B0\u09BF\u09A1\u09BF\u0982\u09C7 ~1 \u09B8\u09C7\u0995\u09C7\u09A8\u09CD\u09A1 \u0985\u09AA\u09C7\u0995\u09CD\u09B7\u09BE \u0995\u09B0\u09C1\u09A8\u0964'
+        ],
+        warn: '\u26A0 \u099A\u09BE\u09B0\u09CD\u099C\u09A5\u09BE\u0995\u09BE \u0995\u09CD\u09AF\u09BE\u09AA\u09BE\u09B8\u09BF\u099F\u09B0 ESP32 GPIO 35 \u09A8\u09B7\u09CD\u099F \u0995\u09B0\u09A4\u09C7 \u09AA\u09BE\u09B0\u09C7!'
+      }
+    },
+    pinout: {
+      svg: `<svg viewBox="0 0 340 164" xmlns="http://www.w3.org/2000/svg">
+        <rect width="340" height="164" rx="8" fill="#0f172a"/>
+        <text x="170" y="16" fill="#e2e8f0" font-size="10.5" font-weight="800" text-anchor="middle">ESP32 DEVKIT V1 &#8212; ALL 7 ACTIVE PINS (SAME SIDE)</text>
+        <rect x="26" y="34" width="288" height="72" rx="8" fill="#1e293b" stroke="#64748b" stroke-width="2"/>
+        <rect x="26" y="42" width="38" height="56" rx="4" fill="#334155"/><text x="45" y="73" fill="#94a3b8" font-size="7.5" font-weight="800" text-anchor="middle">ANT</text>
+        <rect x="286" y="54" width="28" height="32" rx="3" fill="#94a3b8"/><text x="300" y="73" fill="#0f172a" font-size="7" font-weight="900" text-anchor="middle">USB</text>
+        <text x="170" y="64" fill="#e2e8f0" font-size="10" font-weight="800" text-anchor="middle">ESP-WROOM-32</text>
+        <text x="170" y="78" fill="#94a3b8" font-size="8" text-anchor="middle">Antenna LEFT &bull; Micro-USB RIGHT</text>
+        <circle cx="80" cy="106" r="4.5" fill="#fde047"/><text x="80" y="123" fill="#fde047" font-size="8.5" font-weight="800" text-anchor="middle">D34</text><text x="80" y="134" fill="#94a3b8" font-size="6.8" text-anchor="middle">V+</text>
+        <circle cx="114" cy="106" r="4.5" fill="#f59e0b"/><text x="114" y="123" fill="#fde68a" font-size="8.5" font-weight="800" text-anchor="middle">D35</text><text x="114" y="134" fill="#94a3b8" font-size="6.8" text-anchor="middle">&#937; ADC</text>
+        <circle cx="148" cy="106" r="4.5" fill="#fb7185"/><text x="148" y="123" fill="#fda4af" font-size="8.5" font-weight="800" text-anchor="middle">D32</text><text x="148" y="134" fill="#94a3b8" font-size="6.8" text-anchor="middle">mA I+</text>
+        <circle cx="182" cy="106" r="4.5" fill="#a78bfa"/><text x="182" y="123" fill="#ddd6fe" font-size="8.5" font-weight="800" text-anchor="middle">D25</text><text x="182" y="134" fill="#94a3b8" font-size="6.8" text-anchor="middle">Buzz+</text>
+        <circle cx="216" cy="106" r="4.5" fill="#38bdf8"/><text x="216" y="123" fill="#7dd3fc" font-size="8.5" font-weight="800" text-anchor="middle">D26</text><text x="216" y="134" fill="#94a3b8" font-size="6.8" text-anchor="middle">R_low</text>
+        <circle cx="250" cy="106" r="4.5" fill="#60a5fa"/><text x="250" y="123" fill="#93c5fd" font-size="8.5" font-weight="800" text-anchor="middle">D27</text><text x="250" y="134" fill="#94a3b8" font-size="6.8" text-anchor="middle">R_hi</text>
+        <circle cx="284" cy="106" r="4.5" fill="#22c55e"/><text x="284" y="123" fill="#86efac" font-size="8.5" font-weight="800" text-anchor="middle">GND</text><text x="284" y="134" fill="#94a3b8" font-size="6.8" text-anchor="middle">COM</text>
+        <text x="170" y="153" fill="#94a3b8" font-size="8.2" text-anchor="middle">All analog reads use ADC1 (works alongside Wi-Fi AP)</text>
+      </svg>`,
+      en: {
+        steps: [
+          'D34 \u2192 47k/10k midpoint (DC V) | D32 \u2192 10k\u03A9 + R_shunt (DC mA).',
+          'D35 \u2192 1k\u03A9 prot | D26 \u2192 1k\u03A9 R_low | D27 \u2192 100k\u03A9 R_high (\u03A9/LED/CAP).',
+          'D25 \u2192 Buzzer (+) | GND \u2192 Buzzer (\u2212), R2, R_shunt, COM black probe.'
+        ],
+        warn: '\u26A0 Power from a USB power bank for isolated floating measurements.'
+      },
+      bn: {
+        steps: [
+          'D34 \u2192 47k/10k \u09AE\u09BE\u099D\u0996\u09BE\u09A8 (DC V) | D32 \u2192 10k\u03A9 + R_shunt (DC mA)\u0964',
+          'D35 \u2192 1k\u03A9 prot | D26 \u2192 1k\u03A9 R_low | D27 \u2192 100k\u03A9 R_high\u0964',
+          'D25 \u2192 Buzzer (+) | GND \u2192 Buzzer (\u2212), R2, R_shunt, COM \u0995\u09BE\u09B2\u09CB \u09AA\u09CD\u09B0\u09CB\u09AC\u0964'
+        ],
+        warn: '\u26A0 Isolated \u09AE\u09C7\u099C\u09BE\u09B0\u09AE\u09C7\u09A8\u09CD\u099F\u09C7\u09B0 \u099C\u09A8\u09CD\u09AF USB Power Bank \u09A6\u09BF\u09DF\u09C7 ESP32 \u099A\u09BE\u09B2\u09BE\u09A8\u0964'
+      }
     }
   };
 
@@ -567,7 +934,10 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
   let lastSpokenKey = '';
   let lastSpokenMs = 0;
   let maxVRated = 17.7;
+  let maxMaRated = 158;
+  let rShuntVal = 10;
   let contThresh = 50;
+  let activeGuideTab = 'pinout';
   let lang = 'en';
   let theme = 'dark';
   let audioCtx = null, osc = null, gain = null;
@@ -589,25 +959,48 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     $('btnBeep').textContent = t.beep;
     $('btnVoice').textContent = t.voice;
     $('btnGraph').textContent = t.graph;
+    $('btnGuide').textContent = t.guideBtn;
+    $('guideTitle').textContent = t.guideTitle;
     $('safetyBar').textContent = t.safety;
     $('cfgTitle').textContent = t.cfgTitle;
     $('lblAutoCal').textContent = t.autoCalLbl;
     $('btnAutoCal').textContent = t.autoCalBtn;
     $('jackOhmRate').textContent = t.ohmRate;
     updateDialUI(currentMode);
+    if ($('guideModalBg').classList.contains('open')) renderGuideTab(activeGuideTab);
   }
 
-  function updateRatingsText(maxV, cth) {
+  function renderGuideTab(tab) {
+    activeGuideTab = GUIDE_DATA[tab] ? tab : 'pinout';
+    document.querySelectorAll('.gtab').forEach(el => {
+      el.classList.toggle('active', el.dataset.tab === activeGuideTab);
+    });
+    const entry = GUIDE_DATA[activeGuideTab];
+    $('guideSvg').innerHTML = entry.svg;
+    const loc = entry[lang] || entry.en;
+    $('guideSteps').innerHTML = loc.steps.map(s => `<li>${s}</li>`).join('');
+    $('guideWarn').textContent = loc.warn;
+  }
+
+  function openGuideForCurrentMode() {
+    renderGuideTab(MODE_TO_TAB[currentMode] || 'pinout');
+    $('guideModalBg').classList.add('open');
+  }
+
+  function updateRatingsText(maxV, cth, maxMa, rshunt) {
     if (isFinite(maxV) && maxV > 0) maxVRated = maxV;
     if (isFinite(cth) && cth > 0) contThresh = Math.round(cth);
+    if (isFinite(maxMa) && maxMa > 0) maxMaRated = Math.round(maxMa);
+    if (isFinite(rshunt) && rshunt > 0) rShuntVal = rshunt;
     $('lblMaxV').textContent = `${Math.round(maxVRated)}V`;
     $('lblCont').textContent = `\u2022))) ${contThresh}\u03A9`;
-    $('jackVRate').textContent = `MAX ${maxVRated.toFixed(1)}V DC`;
+    $('jackVRate').textContent = `MAX ${maxVRated.toFixed(1)}V`;
+    $('jackMaRate').textContent = `${maxMaRated}mA\u00B7${rShuntVal}\u03A9`;
     $('ratingsStrip').innerHTML =
       `<span class="rv">DC: 0&ndash;${maxVRated.toFixed(1)}V</span> &middot; ` +
+      `<span class="rm">mA: 0&ndash;${maxMaRated}mA</span> &middot; ` +
       `<span class="ro">&Omega;: 0&ndash;1M&Omega;</span> &middot; ` +
-      `<span class="rc">&le;${contThresh}&Omega;</span> &middot; ` +
-      `<span class="rp">CAP: 10nF&ndash;2mF</span>`;
+      `<span class="rp">CAP</span>`;
   }
 
   function speakText(text) {
@@ -641,7 +1034,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       msg = t.spokenShort;
       key = 'SHORT';
     } else {
-      const unitWord = { 'V': 'volts', '\u03A9': 'ohms', 'k\u03A9': 'kilo ohms', 'M\u03A9': 'mega ohms', 'nF': 'nano farads', '\u00B5F': 'micro farads' }[d.unit] || d.unit;
+      const unitWord = { 'V': 'volts', 'mA': 'milliamps', '\u03A9': 'ohms', 'k\u03A9': 'kilo ohms', 'M\u03A9': 'mega ohms', 'nF': 'nano farads', '\u00B5F': 'micro farads' }[d.unit] || d.unit;
       msg = `${d.display} ${unitWord}`;
       key = `${d.mode}_${d.display}_${d.unit}`;
     }
@@ -690,7 +1083,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       el.classList.toggle('active', el.dataset.cat === cat);
     });
 
-    $('bDC').classList.toggle('on', cat === 'dcv');
+    $('bDC').classList.toggle('on', cat === 'dcv' || cat === 'ma');
+    $('bMA').classList.toggle('on', cat === 'ma');
     $('bDIODE').classList.toggle('on', mode === 4);
     $('bCONT').classList.toggle('on', mode === 5);
     $('bOHM').classList.toggle('on', cat === 'ohm');
@@ -699,10 +1093,12 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 
     $('jackCom').classList.toggle('lit-com', mode !== 0);
     $('jackV').classList.toggle('lit-v', cat === 'dcv');
-    $('jackOhm').classList.toggle('lit-ohm', mode >= 4);
+    $('jackOhm').classList.toggle('lit-ohm', mode >= 4 && mode <= 10);
+    $('jackMa').classList.toggle('lit-ma', cat === 'ma');
 
     if (mode === 0) $('jackHint').textContent = t.hintOff;
     else if (cat === 'dcv') $('jackHint').textContent = t.hintDcv(maxVRated.toFixed(1));
+    else if (cat === 'ma') $('jackHint').textContent = t.hintMa(maxMaRated);
     else if (mode === 10) $('jackHint').textContent = t.hintCap;
     else $('jackHint').textContent = t.hintOhm;
   }
@@ -793,19 +1189,20 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       $('connDot').classList.add('online');
       $('connText').textContent = t.live;
 
-      if (d.maxV !== undefined || d.cthresh !== undefined) {
-        updateRatingsText(Number(d.maxV), Number(d.cthresh));
+      if (d.maxV !== undefined || d.cthresh !== undefined || d.maxMa !== undefined || d.rshunt !== undefined) {
+        updateRatingsText(Number(d.maxV), Number(d.cthresh), Number(d.maxMa), Number(d.rshunt));
       }
       if (d.mode !== currentMode) {
         updateDialUI(d.mode);
         resetStats();
       }
       const isOhmOrCont = d.mode >= 5 && d.mode <= 9;
-      $('bZERO').classList.toggle('on', Number(d.zeroOffset) > 0.05 && isOhmOrCont);
+      const isZeroed = (isOhmOrCont && Number(d.zeroOffset) > 0.05) || (d.mode === 11 && Number(d.izero) > 0.05);
+      $('bZERO').classList.toggle('on', isZeroed);
       $('lcdRange').textContent = d.range || 'OFF';
       $('lcdRaw').textContent = `ADC: ${Number(d.rawMv || 0).toFixed(0)} mV`;
       $('lcdBox').classList.toggle('beeping', Boolean(d.beeping));
-      $('lcdBox').classList.toggle('overload', Boolean(d.overload) && d.mode >= 1 && d.mode <= 3);
+      $('lcdBox').classList.toggle('overload', Boolean(d.overload) && ((d.mode >= 1 && d.mode <= 3) || d.mode === 11));
 
       setAudioBeep(Boolean(d.beeping) && d.mode === 5);
 
@@ -869,10 +1266,14 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       $('cfgRhigh').value = c.rhigh;
       $('cfgRgpio').value = c.rgpio;
       $('cfgCthresh').value = c.cthresh;
+      $('cfgRshunt').value = c.rshunt !== undefined ? c.rshunt : 10;
+      $('cfgIcal').value = c.ical !== undefined ? c.ical : 1.0;
       $('cfgPassive').checked = Boolean(c.passive);
       $('cfgFreq').value = c.freq;
       const maxV = 3.1 * ((Number(c.r1) + Number(c.r2)) / Number(c.r2));
-      updateRatingsText(maxV, Number(c.cthresh));
+      const rs = Math.max(0.1, Number($('cfgRshunt').value) || 10);
+      const maxMa = Math.min(Math.sqrt(0.25 / rs) * 1000, 3050 / rs);
+      updateRatingsText(maxV, Number(c.cthresh), maxMa, rs);
     } catch (e) {
       toast('Failed to load settings', true);
     }
@@ -882,7 +1283,22 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
   document.querySelectorAll('.dial-lbl, .pill').forEach(el => {
     el.addEventListener('click', () => setMode(Number(el.dataset.mode)));
   });
-  $('dialRing').addEventListener('click', () => setMode((currentMode + 1) % 11));
+  $('dialRing').addEventListener('click', () => setMode((currentMode + 1) % 12));
+  $('btnGuide').addEventListener('click', openGuideForCurrentMode);
+  $('jackHint').addEventListener('click', openGuideForCurrentMode);
+  $('btnCloseGuide').addEventListener('click', () => $('guideModalBg').classList.remove('open'));
+  $('guideModalBg').addEventListener('click', e => {
+    if (e.target === $('guideModalBg')) $('guideModalBg').classList.remove('open');
+  });
+  document.querySelectorAll('.gtab').forEach(el => {
+    el.addEventListener('click', () => renderGuideTab(el.dataset.tab));
+  });
+  document.querySelectorAll('.preset-btn').forEach(el => {
+    el.addEventListener('click', () => {
+      $('cfgRshunt').value = el.dataset.shunt;
+      toast(`Preset ${el.dataset.shunt}\u03A9 selected — tap Save Settings`);
+    });
+  });
 
   $('btnHold').addEventListener('click', () => {
     held = !held;
@@ -993,6 +1409,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       rhigh: $('cfgRhigh').value,
       rgpio: $('cfgRgpio').value,
       cthresh: $('cfgCthresh').value,
+      rshunt: $('cfgRshunt').value,
+      ical: $('cfgIcal').value,
       passive: $('cfgPassive').checked ? '1' : '0',
       freq: $('cfgFreq').value
     });
@@ -1005,7 +1423,9 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       const d = await res.json();
       if (d.ok) {
         const maxV = 3.1 * ((Number(d.r1) + Number(d.r2)) / Number(d.r2));
-        updateRatingsText(maxV, Number(d.cthresh));
+        const rs = Math.max(0.1, Number(d.rshunt) || 10);
+        const maxMa = Math.min(Math.sqrt(0.25 / rs) * 1000, 3050 / rs);
+        updateRatingsText(maxV, Number(d.cthresh), maxMa, rs);
       }
       toast(d.ok ? 'Saved to ESP32 flash!' : 'Save failed', !d.ok);
     } catch (e) {
@@ -1046,7 +1466,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
   });
 
   applyPrefs();
-  updateRatingsText(17.7, 50);
+  updateRatingsText(17.7, 50, 158, 10);
   updateDialUI(0);
   pollRead();
   setInterval(pollRead, 180);

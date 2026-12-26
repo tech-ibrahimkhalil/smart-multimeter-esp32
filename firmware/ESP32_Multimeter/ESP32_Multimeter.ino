@@ -37,6 +37,9 @@ void loadConfig() {
   cfg.vddMv               = prefs.getFloat("vdd", cfg.vddMv);
   cfg.ohmZeroOffset       = prefs.getFloat("zoff", cfg.ohmZeroOffset);
   cfg.continuityThreshOhm = prefs.getFloat("cth", cfg.continuityThreshOhm);
+  cfg.rShuntOhm           = prefs.getFloat("rshunt", cfg.rShuntOhm);
+  cfg.currCal             = prefs.getFloat("ical", cfg.currCal);
+  cfg.currZeroOffsetMa    = prefs.getFloat("izoff", cfg.currZeroOffsetMa);
   cfg.buzzerPassive       = prefs.getBool("pass", cfg.buzzerPassive);
   cfg.buzzerFreqHz        = prefs.getUShort("freq", cfg.buzzerFreqHz);
   prefs.end();
@@ -53,6 +56,9 @@ void saveConfig() {
   prefs.putFloat("vdd", cfg.vddMv);
   prefs.putFloat("zoff", cfg.ohmZeroOffset);
   prefs.putFloat("cth", cfg.continuityThreshOhm);
+  prefs.putFloat("rshunt", cfg.rShuntOhm);
+  prefs.putFloat("ical", cfg.currCal);
+  prefs.putFloat("izoff", cfg.currZeroOffsetMa);
   prefs.putBool("pass", cfg.buzzerPassive);
   prefs.putUShort("freq", cfg.buzzerFreqHz);
   prefs.end();
@@ -295,7 +301,7 @@ void measureCapacitance(Measurement& m) {
 }
 
 // ============================================================
-// Measurement Engine (11 Rated Modes)
+// Measurement Engine (12 Rated Modes)
 // ============================================================
 Measurement takeMeasurement() {
   Measurement m;
@@ -303,6 +309,11 @@ Measurement takeMeasurement() {
 
   float dividerRatio = (cfg.r1Ohm + cfg.r2Ohm) / cfg.r2Ohm;
   m.maxV = 3.10f * dividerRatio;
+
+  float safeShunt = (cfg.rShuntOhm < 0.1f) ? 0.1f : cfg.rShuntOhm;
+  float maxMaTherm = sqrtf(SHUNT_MAX_WATT / safeShunt) * 1000.0f;
+  float maxMaAdc = CURR_OVERLOAD_MV / safeShunt;
+  m.maxMa = (maxMaTherm < maxMaAdc) ? maxMaTherm : maxMaAdc;
 
   switch (currentMode) {
     case MODE_OFF: {
@@ -519,6 +530,51 @@ Measurement takeMeasurement() {
       }
       break;
     }
+
+    case MODE_DC_MA: {
+      setExcitation(0);
+      strcpy(m.activeJack, "MA");
+      float mv = readAdcMilliVolts(PIN_ADC_CURR);
+      m.rawMv = mv;
+
+      if (mv >= CURR_OVERLOAD_MV || mv >= ADC_SAT_MV) {
+        m.overload = true;
+        m.beeping = true;
+        setBuzzer(true);
+        strcpy(m.display, "OL");
+        strcpy(m.unit, "");
+        strcpy(m.range, "DC mA (OVERLOAD!)");
+      } else {
+        float effMv = (mv < CURR_NOISE_FLOOR_MV) ? 0.0f : mv;
+        float ma = (effMv / safeShunt) * cfg.currCal - cfg.currZeroOffsetMa;
+        if (ma < 0.0f) ma = 0.0f;
+        m.value = ma;
+        float powerMw = (ma * ma * safeShunt) / 1000.0f;
+        m.shuntMw = powerMw;
+
+        if (ma > m.maxMa * 1.15f) {
+          m.overload = true;
+          m.beeping = true;
+          setBuzzer(true);
+          strcpy(m.display, "OL");
+          strcpy(m.unit, "");
+          snprintf(m.range, sizeof(m.range), "OVER >%.0fmA!", m.maxMa);
+        } else if (ma > m.maxMa * 0.90f) {
+          m.overload = true;
+          m.beeping = true;
+          setBuzzer(true);
+          snprintf(m.display, sizeof(m.display), (ma < 100.0f) ? "%.1f" : "%.0f", ma);
+          strcpy(m.unit, "mA");
+          snprintf(m.range, sizeof(m.range), "HOT! %.0fmW (%.0f\xCE\xA9)", powerMw, safeShunt);
+        } else {
+          setBuzzer(false);
+          snprintf(m.display, sizeof(m.display), (ma < 100.0f) ? "%.1f" : "%.0f", ma);
+          strcpy(m.unit, "mA");
+          snprintf(m.range, sizeof(m.range), "DC mA (%.0f\xCE\xA9\xC2\xB7%.0fmW)", safeShunt, powerMw);
+        }
+      }
+      break;
+    }
   }
 
   lastMeas = m;
@@ -540,6 +596,9 @@ String configToJson(bool includeOk) {
   json += "\"vdd\":" + String(cfg.vddMv, 1) + ",";
   json += "\"zeroOffset\":" + String(cfg.ohmZeroOffset, 2) + ",";
   json += "\"cthresh\":" + String(cfg.continuityThreshOhm, 1) + ",";
+  json += "\"rshunt\":" + String(cfg.rShuntOhm, 2) + ",";
+  json += "\"ical\":" + String(cfg.currCal, 4) + ",";
+  json += "\"izero\":" + String(cfg.currZeroOffsetMa, 2) + ",";
   json += "\"passive\":" + String(cfg.buzzerPassive ? "true" : "false") + ",";
   json += "\"freq\":" + String(cfg.buzzerFreqHz);
   json += "}";
@@ -582,6 +641,10 @@ void handleRead() {
   json += "\"beeping\":" + String(m.beeping ? "true" : "false") + ",";
   json += "\"activeJack\":\"" + String(m.activeJack) + "\",";
   json += "\"maxV\":" + String(m.maxV, 2) + ",";
+  json += "\"maxMa\":" + String(m.maxMa, 1) + ",";
+  json += "\"shuntMw\":" + String(m.shuntMw, 1) + ",";
+  json += "\"rshunt\":" + String(cfg.rShuntOhm, 2) + ",";
+  json += "\"izero\":" + String(cfg.currZeroOffsetMa, 2) + ",";
   json += "\"zeroOffset\":" + String(cfg.ohmZeroOffset, 2) + ",";
   json += "\"cthresh\":" + String(cfg.continuityThreshOhm, 0);
   json += "}";
@@ -597,7 +660,7 @@ void handleMode() {
     return;
   }
   int mVal = server.arg("m").toInt();
-  if (mVal < 0 || mVal > 10) {
+  if (mVal < 0 || mVal > 11) {
     server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid m\"}");
     return;
   }
@@ -606,7 +669,7 @@ void handleMode() {
   if (currentMode == MODE_CAP) {
     lastCapMs = 0;
   }
-  if (currentMode <= MODE_DCV_AUTO) {
+  if (currentMode <= MODE_DCV_AUTO || currentMode == MODE_DC_MA) {
     setExcitation(0);
   }
   server.send(200, "application/json", "{\"ok\":true,\"mode\":" + String((int)currentMode) + "}");
@@ -658,6 +721,14 @@ void handlePostConfig() {
     float v = server.arg("cthresh").toFloat();
     if (v >= 1.0f && v <= 500.0f) cfg.continuityThreshOhm = v;
   }
+  if (server.hasArg("rshunt")) {
+    float v = server.arg("rshunt").toFloat();
+    if (v >= 0.1f && v <= 1000.0f) cfg.rShuntOhm = v;
+  }
+  if (server.hasArg("ical")) {
+    float v = server.arg("ical").toFloat();
+    if (v >= 0.5f && v <= 1.5f) cfg.currCal = v;
+  }
   if (server.hasArg("passive")) {
     bool wasPassive = cfg.buzzerPassive;
     cfg.buzzerPassive = (server.arg("passive") == "1" || server.arg("passive") == "true");
@@ -678,15 +749,40 @@ void handleZero() {
   sendCorsHeaders();
   if (server.hasArg("clear") && server.arg("clear") == "1") {
     cfg.ohmZeroOffset = 0.0f;
+    cfg.currZeroOffsetMa = 0.0f;
     saveConfig();
     server.send(200, "application/json", "{\"ok\":true,\"offset\":0,\"message\":\"Cleared\"}");
+    return;
+  }
+
+  if (currentMode == MODE_DC_MA) {
+    setExcitation(0);
+    float safeShunt = (cfg.rShuntOhm < 0.1f) ? 0.1f : cfg.rShuntOhm;
+    float mv = readAdcMilliVolts(PIN_ADC_CURR, 64);
+    if (mv >= CURR_OVERLOAD_MV || mv >= ADC_SAT_MV) {
+      server.send(200, "application/json",
+                  "{\"ok\":false,\"offset\":" + String(cfg.currZeroOffsetMa, 2) +
+                  ",\"message\":\"Current input overloaded. Disconnect load before zeroing.\"}");
+      return;
+    }
+    float rawMa = (mv / safeShunt) * cfg.currCal;
+    if (rawMa > 50.0f) {
+      server.send(200, "application/json",
+                  "{\"ok\":false,\"offset\":" + String(cfg.currZeroOffsetMa, 2) +
+                  ",\"message\":\"Reading is > 50 mA. Disconnect load to zero baseline.\"}");
+      return;
+    }
+    cfg.currZeroOffsetMa = rawMa;
+    saveConfig();
+    server.send(200, "application/json",
+                "{\"ok\":true,\"offset\":" + String(cfg.currZeroOffsetMa, 2) + ",\"message\":\"mA Zeroed\"}");
     return;
   }
 
   if (currentMode < MODE_CONT || currentMode > MODE_OHM_AUTO) {
     server.send(200, "application/json",
                 "{\"ok\":false,\"offset\":" + String(cfg.ohmZeroOffset, 2) +
-                ",\"message\":\"Switch to CONT or an OHM range and short probes together first.\"}");
+                ",\"message\":\"Switch to CONT, OHM, or DC mA range first.\"}");
     return;
   }
 
@@ -786,6 +882,7 @@ void setup() {
   analogReadResolution(12);
   analogSetPinAttenuation(PIN_ADC_VOLT, ADC_11db);
   analogSetPinAttenuation(PIN_ADC_OHM, ADC_11db);
+  analogSetPinAttenuation(PIN_ADC_CURR, ADC_11db);
 
   loadConfig();
 
@@ -848,6 +945,19 @@ void runSerialSelfTest() {
   Serial.print(vCalc, 3); Serial.print(" V DC (max ");
   Serial.print(3.10f * dividerRatio, 1); Serial.println(" V)");
 
+  // 1b. DC mA current shunt pin (D32) with excitation off
+  float safeShunt = (cfg.rShuntOhm < 0.1f) ? 0.1f : cfg.rShuntOhm;
+  float maxMaTherm = sqrtf(SHUNT_MAX_WATT / safeShunt) * 1000.0f;
+  float maxMaAdc = CURR_OVERLOAD_MV / safeShunt;
+  float maxMa = (maxMaTherm < maxMaAdc) ? maxMaTherm : maxMaAdc;
+  float iMv = readAdcMilliVolts(PIN_ADC_CURR);
+  float iCalc = ((iMv < CURR_NOISE_FLOOR_MV) ? 0.0f : (iMv / safeShunt)) * cfg.currCal - cfg.currZeroOffsetMa;
+  if (iCalc < 0.0f) iCalc = 0.0f;
+  Serial.print("D32 (I+)     : "); Serial.print(iMv, 1); Serial.print(" mV -> ");
+  Serial.print(iCalc, 1); Serial.print(" mA (R_shunt ");
+  Serial.print(safeShunt, 1); Serial.print(" Ohm, max ");
+  Serial.print(maxMa, 0); Serial.println(" mA)");
+
   // 2. Ohm/Diode pin (D35) with R_low (D26 HIGH)
   setExcitation(1);
   float lowMv = readAdcMilliVolts(PIN_ADC_OHM);
@@ -882,7 +992,7 @@ void runSerialSelfTest() {
   }
 
   // Restore excitation to match current dial mode
-  if (currentMode <= MODE_DCV_AUTO) {
+  if (currentMode <= MODE_DCV_AUTO || currentMode == MODE_DC_MA) {
     setExcitation(0);
   } else {
     setExcitation(1);

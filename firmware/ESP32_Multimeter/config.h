@@ -19,6 +19,7 @@ static const uint16_t DNS_PORT = 53;
 // ============================================================
 static const int PIN_ADC_VOLT = 34;  // ADC1_CH6 (input-only): V+ divider midpoint
 static const int PIN_ADC_OHM  = 35;  // ADC1_CH7 (input-only): Ohm+ node via 1k protection
+static const int PIN_ADC_CURR = 32;  // ADC1_CH4: Low-side shunt I+ via 10k protection
 static const int PIN_OHM_LOW  = 26;  // Low-range Ohm / Continuity / Diode excitation (R_low)
 static const int PIN_OHM_HIGH = 27;  // High-range Ohm excitation (R_high, optional)
 static const int PIN_BUZZER   = 25;  // Buzzer (+) leg; (-) leg to GND
@@ -32,6 +33,9 @@ static const uint32_t ADC_DELAY_US    = 150;
 static const uint32_t CONT_POLL_MS    = 50;
 static const float VOLT_NOISE_FLOOR_MV = 15.0f;
 static const float VOLT_OVERLOAD_MV   = 3050.0f;
+static const float CURR_NOISE_FLOOR_MV = 20.0f;
+static const float CURR_OVERLOAD_MV   = 3050.0f;
+static const float SHUNT_MAX_WATT     = 0.25f;
 static const float OHM_OPEN_MARGIN_MV = 90.0f;
 static const float CONT_OPEN_MARGIN_MV = 120.0f;
 static const float ADC_SAT_MV         = 3090.0f; // Open-circuit ceiling for ADC_11db on ESP32-D0WD-V3 (~3129 mV measured)
@@ -46,7 +50,7 @@ static const uint32_t CAP_LOW_TIMEOUT_MS       = 2600;
 static const uint32_t CAP_POLL_INTERVAL_MS     = 900;
 
 // ============================================================
-// Multimeter Modes (10-Position Rated Rotary Dial)
+// Multimeter Modes (12-Position Rated Rotary Dial)
 // Every printed range works on ESP32 DevKit V1 + resistors + buzzer.
 // ============================================================
 enum MeterMode : uint8_t {
@@ -60,7 +64,8 @@ enum MeterMode : uint8_t {
   MODE_OHM_2K   = 7,  // Resistance 2 kOhm range (OL > 2100 Ohm)
   MODE_OHM_200K = 8,  // Resistance 200 kOhm range (OL > 210 kOhm)
   MODE_OHM_AUTO = 9,  // Auto Resistance (0 Ohm - 1.00 MOhm)
-  MODE_CAP      = 10  // Auto Capacitance via RC charge-time (nF / uF)
+  MODE_CAP      = 10, // Auto Capacitance via RC charge-time (nF / uF)
+  MODE_DC_MA    = 11  // Low-side resistor-shunt DC Current (mA) on GPIO 32
 };
 
 // ============================================================
@@ -76,6 +81,9 @@ struct MeterConfig {
   float vddMv               = 3280.0f;   // Measured GPIO HIGH voltage in mV
   float ohmZeroOffset       = 0.0f;      // Lead resistance offset subtracted in Ohm/Cont modes
   float continuityThreshOhm = 50.0f;     // Beep when resistance <= this value
+  float rShuntOhm           = 10.0f;     // Low-side current shunt resistor (I+ -> GND)
+  float currCal             = 1.000f;    // Fine-tune multiplier for DC Current (mA)
+  float currZeroOffsetMa    = 0.0f;      // Zero offset subtracted in DC mA mode
   bool  buzzerPassive       = false;     // false = active buzzer, true = passive piezo (tone)
   uint16_t buzzerFreqHz     = 2700;      // Tone frequency for passive piezo buzzer
 };
@@ -92,6 +100,8 @@ struct Measurement {
   char range[24]     = "OFF";
   bool overload      = false;
   bool beeping       = false;
-  char activeJack[8] = "NONE"; // "NONE", "V", or "OHM"
+  char activeJack[8] = "NONE"; // "NONE", "V", "OHM", or "MA"
   float maxV         = 0.0f;
+  float maxMa        = 0.0f;
+  float shuntMw      = 0.0f;
 };
