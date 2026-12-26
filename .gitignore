@@ -1,0 +1,20 @@
+# Android / Gradle build outputs
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+*.aab
+.idea/
+*.iml
+
+# Arduino / ESP32 build outputs
+*.bin
+*.elf
+*.map
+build/
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
