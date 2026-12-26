@@ -15,7 +15,9 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
 import android.view.WindowManager
+import java.util.Locale
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -31,7 +33,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private lateinit var webView: WebView
     private lateinit var tvWifiStatus: TextView
@@ -41,6 +43,8 @@ class MainActivity : AppCompatActivity() {
 
     private var wifiCallback: ConnectivityManager.NetworkCallback? = null
     private var isWifiBound = false
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
 
     private val prefs by lazy {
         getSharedPreferences("esp32_dmm_wifi", Context.MODE_PRIVATE)
@@ -58,6 +62,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        tts = TextToSpeech(this, this)
         webView = findViewById(R.id.webView)
         tvWifiStatus = findViewById(R.id.tvWifiStatus)
         btnConnectWifi = findViewById(R.id.btnConnectWifi)
@@ -258,6 +263,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            tts?.language = Locale.US
+            ttsReady = true
+        }
+    }
+
+    private fun speakAloud(text: String) {
+        if (!ttsReady || text.isBlank()) return
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "dmm_readout")
+    }
+
+    private fun shareCsvContent(filename: String, content: String) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, filename)
+            putExtra(Intent.EXTRA_TEXT, content)
+        }
+        startActivity(Intent.createChooser(intent, "Export CSV ($filename)"))
+    }
+
     inner class AndroidBridge {
         @JavascriptInterface
         fun vibrate(ms: Long) {
@@ -273,10 +299,23 @@ class MainActivity : AppCompatActivity() {
         fun getApiBase(): String {
             return this@MainActivity.getApiBase()
         }
+
+        @JavascriptInterface
+        fun speak(text: String) {
+            runOnUiThread { speakAloud(text) }
+        }
+
+        @JavascriptInterface
+        fun shareCsv(filename: String, content: String) {
+            runOnUiThread { shareCsvContent(filename, content) }
+        }
     }
 
     override fun onDestroy() {
         disconnectFromEsp32Wifi(silent = true)
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
         webView.destroy()
         super.onDestroy()
     }
