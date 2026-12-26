@@ -3,9 +3,14 @@ name: Build ESP32 Multimeter APK
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
       - "android/**"
       - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -39,3 +44,20 @@ jobs:
           name: ESP32-Multimeter-APK
           path: ESP32-Multimeter.apk
           retention-days: 30
+
+      - name: Publish Direct APK to Latest Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: ESP32 Smart Multimeter v2.0 (Latest APK)
+          body: |
+            Direct 1-click APK download for **ESP32 Smart Multimeter v2.0** (no unzipping or login needed!).
+
+            ### What's New in v2.0
+            - **Capacitance Meter (`CAP µF`):** Auto-ranging RC charge-time measurement (`~10 nF – 2500 µF`) using existing `Ω+` resistors.
+            - **One-Tap Auto-Calibration:** Enter known DC voltage in `⚙ Settings` → tap `Auto-Calibrate`.
+            - **Voice Readout (`VOICE`):** Native Android TTS speaks live readings aloud.
+            - **Data Logger + CSV Export:** `REC` / `CSV` inside `GRAPH` panel with native Android share sheet.
+            - **Bangla / English (`EN / BN`) & Dark / Light Theme** toggles.
+          files: ESP32-Multimeter.apk
+          make_latest: true
