@@ -31,33 +31,116 @@ jobs:
         with:
           gradle-version: "8.7"
 
-      - name: Build Debug APK
-        working-directory: android
-        run: gradle assembleDebug --no-daemon
+      - name: Build APK (Signed Release if secrets set, else Debug fallback)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KS_PATH="$PWD/android/release-keystore.p12"
+          cleanup() { rm -f "$KS_PATH"; }
+          trap cleanup EXIT
 
-      - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk ESP32-Multimeter.apk
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            echo "Building permanently signed Release APK..."
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$KS_PATH"
+            KEYSTORE_FILE="$KS_PATH" gradle -p android assembleRelease --no-daemon
+            cp android/app/build/outputs/apk/release/app-release.apk ESP32-Multimeter.apk
+            echo "SIGNING_MODE=release-signed" >> "$GITHUB_ENV"
+          else
+            echo "KEYSTORE_BASE64 secret not set; building Debug APK fallback..."
+            gradle -p android assembleDebug --no-daemon
+            cp android/app/build/outputs/apk/debug/app-debug.apk ESP32-Multimeter.apk
+            echo "SIGNING_MODE=debug-ephemeral" >> "$GITHUB_ENV"
+          fi
+
+      - name: Generate version.json & Stage index.html
+        env:
+          SIGNING_MODE: ${{ env.SIGNING_MODE }}
+          REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          cp android/app/src/main/assets/index.html index.html
+          python3 - <<'PY'
+          import datetime, hashlib, json, os, pathlib, re, subprocess
+
+          gradle_text = pathlib.Path("android/app/build.gradle.kts").read_text(encoding="utf-8")
+          vc_match = re.search(r"versionCode\s*=\s*(\d+)", gradle_text)
+          vn_match = re.search(r'versionName\s*=\s*"([^"]+)"', gradle_text)
+          if not vc_match or not vn_match:
+              raise SystemExit("Failed to parse versionCode/versionName from android/app/build.gradle.kts")
+
+          version_code = int(vc_match.group(1))
+          version_name = vn_match.group(1)
+
+          def sha256_file(path: str) -> str:
+              h = hashlib.sha256()
+              with open(path, "rb") as f:
+                  for chunk in iter(lambda: f.read(65536), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          apk_sha = sha256_file("ESP32-Multimeter.apk")
+          ui_sha = sha256_file("index.html")
+          repo = os.environ["REPO"]
+          base = f"https://github.com/{repo}/releases/download/latest"
+          short_sha = os.environ.get("COMMIT_SHA", "")[:7]
+          try:
+              commit_msg = subprocess.check_output(
+                  ["git", "log", "-1", "--pretty=%s"], text=True
+              ).strip()
+          except Exception:
+              commit_msg = ""
+          notes = commit_msg or f"ESP32 Smart Multimeter v{version_name}"
+
+          manifest = {
+              "versionCode": version_code,
+              "versionName": version_name,
+              "apkUrl": f"{base}/ESP32-Multimeter.apk",
+              "apkSha256": apk_sha,
+              "uiUrl": f"{base}/index.html",
+              "uiSha256": ui_sha,
+              "signingMode": os.environ.get("SIGNING_MODE", "debug-ephemeral"),
+              "commit": short_sha,
+              "updatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "notes": notes,
+          }
+          pathlib.Path("version.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_f:
+              env_f.write(f"VERSION_NAME={version_name}\n")
+              env_f.write(f"VERSION_CODE={version_code}\n")
+          print(json.dumps(manifest, indent=2))
+          PY
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ESP32-Multimeter-APK
-          path: ESP32-Multimeter.apk
+          path: |
+            ESP32-Multimeter.apk
+            version.json
           retention-days: 30
 
-      - name: Publish Direct APK to Latest Release
+      - name: Publish Direct APK, UI & version.json to Latest Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: ESP32 Smart Multimeter v2.0 (Latest APK)
+          name: ESP32 Smart Multimeter v${{ env.VERSION_NAME }} (Latest APK)
           body: |
-            Direct 1-click APK download for **ESP32 Smart Multimeter v2.0** (no unzipping or login needed!).
+            Direct 1-click APK download for **ESP32 Smart Multimeter v${{ env.VERSION_NAME }}** (build `${{ env.VERSION_CODE }}`, signing: `${{ env.SIGNING_MODE }}`).
 
-            ### What's New in v2.0
-            - **Capacitance Meter (`CAP µF`):** Auto-ranging RC charge-time measurement (`~10 nF – 2500 µF`) using existing `Ω+` resistors.
-            - **One-Tap Auto-Calibration:** Enter known DC voltage in `⚙ Settings` → tap `Auto-Calibrate`.
-            - **Voice Readout (`VOICE`):** Native Android TTS speaks live readings aloud.
-            - **Data Logger + CSV Export:** `REC` / `CSV` inside `GRAPH` panel with native Android share sheet.
-            - **Bangla / English (`EN / BN`) & Dark / Light Theme** toggles.
-          files: ESP32-Multimeter.apk
+            ### Hybrid Auto-Update Enabled (v2.1+)
+            - **Silent Dashboard UI Sync:** When connected to normal internet, the app checks `version.json` and silently downloads updated `index.html` UI with SHA-256 verification.
+            - **1-Tap Native APK Update:** When `versionCode` increases, the app prompts **Update Now**, downloads `ESP32-Multimeter.apk`, verifies SHA-256, and opens Android's installer.
+            - **Manual Check:** Tap the sync icon in the top bar anytime.
+
+            ### Previous v2.0 Features
+            - **Capacitance Meter (`CAP µF`):** Auto-ranging RC charge-time measurement (`~10 nF – 2500 µF`).
+            - **One-Tap Auto-Calibration**, **Voice Readout (`VOICE`)**, **Data Logger + CSV Export**, **EN / BN** & **Dark / Light Theme**.
+          files: |
+            ESP32-Multimeter.apk
+            index.html
+            version.json
           make_latest: true
