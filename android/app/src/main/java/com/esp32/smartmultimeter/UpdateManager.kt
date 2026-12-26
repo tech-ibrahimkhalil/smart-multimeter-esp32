@@ -39,7 +39,7 @@ class UpdateManager(private val activity: AppCompatActivity) {
 
     companion object {
         const val MANIFEST_URL =
-            "https://github.com/tech-ibrahimkhalil/smart-multimeter-esp32/releases/download/latest/version.json"
+            "https://github.com/tech-ibrahimkhalil/smart-multimeter-esp32/releases/latest/download/version.json"
         private const val PREFS_NAME = "esp32_dmm_updates"
         private const val KEY_CACHED_UI_SHA = "cached_ui_sha256"
         private const val KEY_CACHED_UI_APP_VER = "cached_ui_app_version"
