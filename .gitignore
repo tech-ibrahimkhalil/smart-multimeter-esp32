@@ -18,3 +18,9 @@ build/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Android signing keys (keep private!)
+*.jks
+*.keystore
+*.p12
+keystore.properties
