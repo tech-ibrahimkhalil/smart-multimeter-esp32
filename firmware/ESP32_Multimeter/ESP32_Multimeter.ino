@@ -20,6 +20,8 @@ Measurement lastMeas;
 
 bool buzzerActive = false;
 uint32_t lastContPollMs = 0;
+uint32_t lastCapMs = 0;
+Measurement lastCapMeas;
 
 // ============================================================
 // NVS Persistence (Load / Save / Reset)
@@ -154,8 +156,146 @@ void formatResistance(float ohms, char* outDisplay, size_t dispLen, char* outUni
   }
 }
 
+// Format capacitance automatically across nF and uF
+void formatCapacitance(float capUf, char* outDisplay, size_t dispLen, char* outUnit, size_t unitLen) {
+  if (capUf < 1.0f) {
+    float nf = capUf * 1000.0f;
+    snprintf(outDisplay, dispLen, "%.1f", nf);
+    snprintf(outUnit, unitLen, "nF");
+  } else if (capUf < 10.0f) {
+    snprintf(outDisplay, dispLen, "%.2f", capUf);
+    snprintf(outUnit, unitLen, "\xC2\xB5""F"); // µF (UTF-8)
+  } else if (capUf < 1000.0f) {
+    snprintf(outDisplay, dispLen, "%.1f", capUf);
+    snprintf(outUnit, unitLen, "\xC2\xB5""F");
+  } else {
+    snprintf(outDisplay, dispLen, "%.0f", capUf);
+    snprintf(outUnit, unitLen, "\xC2\xB5""F");
+  }
+}
+
+// Discharge capacitor on Ohm+ node through R_low (D26 LOW)
+bool dischargeCap() {
+  pinMode(PIN_OHM_HIGH, INPUT);
+  pinMode(PIN_OHM_LOW, OUTPUT);
+  digitalWrite(PIN_OHM_LOW, LOW);
+  uint32_t t0 = millis();
+  while ((millis() - t0) < CAP_DISCHARGE_TIMEOUT_MS) {
+    if (analogReadMilliVolts(PIN_ADC_OHM) < 40) {
+      delay(15);
+      return true;
+    }
+    yield();
+  }
+  return false;
+}
+
+// Charge capacitor to 63.2% of Vdd (1 * tau = R * C) and return elapsed microseconds (0 on timeout)
+uint32_t chargeTimeUs(int rangeMode, uint32_t timeoutMs) {
+  float targetMv = cfg.vddMv * CAP_TARGET_RATIO;
+  uint32_t timeoutUs = timeoutMs * 1000UL;
+  if (rangeMode == 2) {
+    pinMode(PIN_OHM_LOW, INPUT);
+    pinMode(PIN_OHM_HIGH, OUTPUT);
+    digitalWrite(PIN_OHM_HIGH, HIGH);
+  } else {
+    pinMode(PIN_OHM_HIGH, INPUT);
+    pinMode(PIN_OHM_LOW, OUTPUT);
+    digitalWrite(PIN_OHM_LOW, HIGH);
+  }
+  uint32_t startUs = micros();
+  uint32_t loops = 0;
+  while (true) {
+    uint32_t elapsed = micros() - startUs;
+    if (analogReadMilliVolts(PIN_ADC_OHM) >= targetMv) {
+      return elapsed;
+    }
+    if (elapsed >= timeoutUs) {
+      return 0;
+    }
+    if ((++loops & 0x3F) == 0) {
+      yield();
+    }
+  }
+}
+
+// Auto-ranging RC capacitance meter using existing R_high (100k) and R_low (1k)
+void measureCapacitance(Measurement& m) {
+  setBuzzer(false);
+  strcpy(m.activeJack, "OHM");
+  m.rawMv = 0.0f;
+
+  if (!dischargeCap()) {
+    setExcitation(0);
+    m.overload = true;
+    strcpy(m.display, "DISCH");
+    strcpy(m.unit, "");
+    strcpy(m.range, "CAP (DISCHARGE!)");
+    return;
+  }
+
+  float capUf = 0.0f;
+  bool ok = false;
+
+  if (cfg.rHighOhm > 100.0f) {
+    uint32_t dtHigh = chargeTimeUs(2, CAP_HIGH_TIMEOUT_MS);
+    if (dtHigh > 0) {
+      if (dtHigh < 120) {
+        // Stray capacitance / open probes (< ~1.2 nF)
+        m.value = 0.0f;
+        m.overload = false;
+        strcpy(m.display, "0.0");
+        strcpy(m.unit, "nF");
+        strcpy(m.range, "CAP AUTO (OPEN)");
+        dischargeCap();
+        setExcitation(0);
+        return;
+      }
+      capUf = (float)dtHigh / (cfg.rHighOhm + cfg.gpioOutOhm);
+      strcpy(m.range, "CAP AUTO (nF/HI)");
+      ok = true;
+    }
+  }
+
+  if (!ok) {
+    if (!dischargeCap()) {
+      setExcitation(0);
+      m.overload = true;
+      strcpy(m.display, "DISCH");
+      strcpy(m.unit, "");
+      strcpy(m.range, "CAP (DISCHARGE!)");
+      return;
+    }
+    uint32_t dtLow = chargeTimeUs(1, CAP_LOW_TIMEOUT_MS);
+    if (dtLow == 0) {
+      m.overload = true;
+      strcpy(m.display, "OL");
+      strcpy(m.unit, "");
+      strcpy(m.range, "CAP (>2500\xC2\xB5""F)");
+    } else {
+      capUf = (float)dtLow / (cfg.rLowOhm + cfg.gpioOutOhm);
+      strcpy(m.range, "CAP AUTO (\xC2\xB5""F/LO)");
+      ok = true;
+    }
+  }
+
+  if (ok) {
+    m.value = capUf;
+    m.overload = false;
+    formatCapacitance(capUf, m.display, sizeof(m.display), m.unit, sizeof(m.unit));
+    m.rawMv = cfg.vddMv * CAP_TARGET_RATIO;
+  }
+
+  // Always discharge safely after reading and return excitation pins to Hi-Z
+  pinMode(PIN_OHM_HIGH, INPUT);
+  pinMode(PIN_OHM_LOW, OUTPUT);
+  digitalWrite(PIN_OHM_LOW, LOW);
+  delay(15);
+  setExcitation(0);
+}
+
 // ============================================================
-// Measurement Engine (10 Rated Modes)
+// Measurement Engine (11 Rated Modes)
 // ============================================================
 Measurement takeMeasurement() {
   Measurement m;
@@ -367,6 +507,18 @@ Measurement takeMeasurement() {
       }
       break;
     }
+
+    case MODE_CAP: {
+      uint32_t now = millis();
+      if (lastCapMs == 0 || (now - lastCapMs) >= CAP_POLL_INTERVAL_MS) {
+        measureCapacitance(m);
+        lastCapMeas = m;
+        lastCapMs = millis();
+      } else {
+        m = lastCapMeas;
+      }
+      break;
+    }
   }
 
   lastMeas = m;
@@ -445,12 +597,15 @@ void handleMode() {
     return;
   }
   int mVal = server.arg("m").toInt();
-  if (mVal < 0 || mVal > 9) {
+  if (mVal < 0 || mVal > 10) {
     server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid m\"}");
     return;
   }
   currentMode = (MeterMode)mVal;
   setBuzzer(false);
+  if (currentMode == MODE_CAP) {
+    lastCapMs = 0;
+  }
   if (currentMode <= MODE_DCV_AUTO) {
     setExcitation(0);
   }
@@ -558,6 +713,41 @@ void handleZero() {
               "{\"ok\":true,\"offset\":" + String(cfg.ohmZeroOffset, 2) + ",\"message\":\"Zeroed\"}");
 }
 
+void handleAutoCal() {
+  sendCorsHeaders();
+  if (!server.hasArg("ref")) {
+    server.send(400, "application/json", "{\"ok\":false,\"message\":\"Missing reference voltage.\"}");
+    return;
+  }
+  float refV = server.arg("ref").toFloat();
+  if (refV < 0.5f || refV > 40.0f) {
+    server.send(200, "application/json", "{\"ok\":false,\"message\":\"Enter a known DC voltage between 0.5 V and 40 V.\"}");
+    return;
+  }
+  setExcitation(0);
+  float mv = readAdcMilliVolts(PIN_ADC_VOLT, 64);
+  if (mv < 50.0f) {
+    server.send(200, "application/json", "{\"ok\":false,\"message\":\"No voltage detected on V+ & COM. Connect your reference source first.\"}");
+    return;
+  }
+  float dividerRatio = (cfg.r1Ohm + cfg.r2Ohm) / cfg.r2Ohm;
+  float rawV = (mv / 1000.0f) * dividerRatio;
+  float newCal = refV / rawV;
+  if (newCal < 0.5f || newCal > 1.5f) {
+    server.send(200, "application/json",
+                "{\"ok\":false,\"message\":\"Calculated factor (" + String(newCal, 3) +
+                ") is out of range (0.5-1.5). Check your R1/R2 values first.\"}");
+    return;
+  }
+  cfg.voltCal = newCal;
+  saveConfig();
+  server.send(200, "application/json",
+              "{\"ok\":true,\"vcal\":" + String(cfg.voltCal, 4) +
+              ",\"rawV\":" + String(rawV, 3) +
+              ",\"ref\":" + String(refV, 2) +
+              ",\"message\":\"Auto-calibrated & saved!\"}");
+}
+
 void handleBuzzerTest() {
   sendCorsHeaders();
   bool prev = buzzerActive;
@@ -625,6 +815,7 @@ void setup() {
   server.on("/api/config", HTTP_GET, handleGetConfig);
   server.on("/api/config", HTTP_POST, handlePostConfig);
   server.on("/api/zero", HTTP_POST, handleZero);
+  server.on("/api/autocal", HTTP_POST, handleAutoCal);
   server.on("/api/buzzer-test", HTTP_POST, handleBuzzerTest);
   server.onNotFound(handleNotFound);
   server.begin();

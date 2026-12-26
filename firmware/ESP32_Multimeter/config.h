@@ -38,6 +38,13 @@ static const float ADC_SAT_MV         = 3090.0f; // Open-circuit ceiling for ADC
 static const float OHM_AUTORANGE_RATIO = 0.88f; // Switch to R_high when mv > 88% of Vdd
 static const float MAX_ZERO_OFFSET_OHM = 200.0f;
 
+// Capacitance RC charge-time constants (1 - 1/e = 0.63212)
+static const float CAP_TARGET_RATIO            = 0.63212f;
+static const uint32_t CAP_DISCHARGE_TIMEOUT_MS = 800;
+static const uint32_t CAP_HIGH_TIMEOUT_MS      = 260;
+static const uint32_t CAP_LOW_TIMEOUT_MS       = 2600;
+static const uint32_t CAP_POLL_INTERVAL_MS     = 900;
+
 // ============================================================
 // Multimeter Modes (10-Position Rated Rotary Dial)
 // Every printed range works on ESP32 DevKit V1 + resistors + buzzer.
@@ -52,7 +59,8 @@ enum MeterMode : uint8_t {
   MODE_OHM_200  = 6,  // Resistance 200 Ohm range (OL > 210 Ohm)
   MODE_OHM_2K   = 7,  // Resistance 2 kOhm range (OL > 2100 Ohm)
   MODE_OHM_200K = 8,  // Resistance 200 kOhm range (OL > 210 kOhm)
-  MODE_OHM_AUTO = 9   // Auto Resistance (0 Ohm - 1.00 MOhm)
+  MODE_OHM_AUTO = 9,  // Auto Resistance (0 Ohm - 1.00 MOhm)
+  MODE_CAP      = 10  // Auto Capacitance via RC charge-time (nF / uF)
 };
 
 // ============================================================
