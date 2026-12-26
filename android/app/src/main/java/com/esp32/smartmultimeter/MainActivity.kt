@@ -35,12 +35,18 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
+    private lateinit var rootLayout: LinearLayout
     private lateinit var webView: WebView
     private lateinit var tvWifiStatus: TextView
     private lateinit var btnConnectWifi: Button
+    private lateinit var btnFullscreen: ImageButton
     private lateinit var btnCheckUpdate: ImageButton
     private lateinit var btnWifiConfig: ImageButton
     private lateinit var connectivityManager: ConnectivityManager
@@ -48,6 +54,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private var wifiCallback: ConnectivityManager.NetworkCallback? = null
     private var isWifiBound = false
+    private var isFullscreen = true
     private var tts: TextToSpeech? = null
     private var ttsReady = false
 
@@ -64,16 +71,33 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         // Keep phone screen awake while probing circuits
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
 
+        isFullscreen = prefs.getBoolean("fullscreen", true)
         connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         updateManager = UpdateManager(this)
         tts = TextToSpeech(this, this)
+        rootLayout = findViewById(R.id.rootLayout)
         webView = findViewById(R.id.webView)
         tvWifiStatus = findViewById(R.id.tvWifiStatus)
         btnConnectWifi = findViewById(R.id.btnConnectWifi)
+        btnFullscreen = findViewById(R.id.btnFullscreen)
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
         btnWifiConfig = findViewById(R.id.btnWifiConfig)
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { v, windowInsets ->
+            val cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val sysBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+            val topPad = if (isFullscreen) cutout.top else maxOf(sysBars.top, cutout.top)
+            val leftPad = if (isFullscreen) cutout.left else maxOf(sysBars.left, cutout.left)
+            val rightPad = if (isFullscreen) cutout.right else maxOf(sysBars.right, cutout.right)
+            val bottomPad = maxOf(ime.bottom, if (isFullscreen) cutout.bottom else sysBars.bottom)
+            v.setPadding(leftPad, topPad, rightPad, bottomPad)
+            windowInsets
+        }
+        applyFullscreenMode()
 
         val settings = webView.settings
         settings.javaScriptEnabled = true
@@ -113,6 +137,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
 
+        btnFullscreen.setOnClickListener {
+            toggleFullscreenMode()
+        }
+
         btnCheckUpdate.setOnClickListener {
             triggerUpdateCheck(manual = true)
         }
@@ -146,6 +174,36 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } else {
                 Toast.makeText(this, "Dashboard UI updated — will apply on next open.", Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    private fun applyFullscreenMode() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (isFullscreen) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+        ViewCompat.requestApplyInsets(rootLayout)
+    }
+
+    private fun toggleFullscreenMode() {
+        isFullscreen = !isFullscreen
+        prefs.edit().putBoolean("fullscreen", isFullscreen).apply()
+        applyFullscreenMode()
+        Toast.makeText(
+            this,
+            if (isFullscreen) "Full-screen ON" else "Full-screen OFF",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && isFullscreen) {
+            applyFullscreenMode()
         }
     }
 
@@ -401,6 +459,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         @JavascriptInterface
         fun getAppVersion(): String {
             return BuildConfig.VERSION_NAME
+        }
+
+        @JavascriptInterface
+        fun toggleFullscreen() {
+            runOnUiThread { toggleFullscreenMode() }
         }
     }
 
